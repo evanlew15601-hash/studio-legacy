@@ -1,0 +1,158 @@
+// Player-issued commands. All UI mutations go through these.
+
+import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin } from "./types";
+import { uid, makeRngCtx, clamp } from "./rng";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE } from "./data";
+import { genStaff, genProject } from "./systems";
+
+export interface NewGameOptions {
+  studioName: string;
+  origin: StudioOrigin;
+  startYear: number;
+  seed?: string;
+}
+
+export function createNewGame(opts: NewGameOptions): GameState {
+  const seed = opts.seed ?? `s_${Date.now().toString(36)}`;
+  const rng = makeRngCtx(seed, 0);
+  const preset = ORIGIN_PRESETS[opts.origin];
+  // Era for start year
+  let era = ERA_TIMELINE[0].era;
+  for (const e of ERA_TIMELINE) if (opts.startYear >= e.startYear) era = e.era;
+
+  const playerId = uid("studio");
+  const staff: Staff[] = [];
+  for (let i = 0; i < preset.staffCount; i++) {
+    const role: StaffRole = i === 0 ? "lead" : i < 2 ? "mid" : "junior";
+    staff.push(genStaff(rng, 0, role, i === 0 ? preset.skillBias : undefined));
+  }
+  const publishers = PUBLISHER_NAMES.slice(0, 6).map(name => ({
+    id: uid("pub"), name, cash: 5_000_000, reputation: rng.int(40, 80),
+    relationship: 0, prefersGenres: ["rpg","shooter","sim"] as Genre[],
+  }));
+
+  const aiStudios = AI_STUDIO_NAMES.slice(0, 8).map(name => ({
+    id: uid("ai"), name, tier: "indie" as const, reputation: rng.int(15, 50),
+    cash: rng.int(80_000, 400_000), staffCount: rng.int(3, 12),
+    activeProjectId: null, prefersGenre: rng.pick(["rpg","shooter","sim","narrative","puzzle"] as Genre[]),
+    alive: true, foundedWeek: 0,
+  }));
+
+  const state: GameState = {
+    schemaVersion: 1,
+    seed,
+    rngState: 0,
+    week: 0,
+    startYear: opts.startYear,
+    player: {
+      id: playerId,
+      name: opts.studioName,
+      origin: opts.origin,
+      tier: preset.staffCount >= 3 ? "indie" : "solo",
+      cash: preset.cash,
+      weeklyOverhead: preset.weeklyOverhead,
+      reputation: preset.reputation,
+      identityVector: { "experimental":0,"reliable-rpg":0,"live-service":0,"narrative":0,"buggy-ambitious":0,"polished":0,"innovator":0,"franchise":0 },
+      energy: preset.energyMax,
+      energyMax: preset.energyMax,
+      shippedProjectIds: [],
+      founded: 0,
+    },
+    staff,
+    projects: [],
+    publishers,
+    contracts: [],
+    aiStudios,
+    market: {
+      era,
+      genreDemand: { rpg:1,shooter:1,strategy:1,puzzle:1,platformer:1,sim:1,narrative:1,horror:1,racing:1,sports:1,"live-service":1 },
+      yearsSinceEraShift: 0,
+    },
+    log: [{ week: 0, kind: "info", text: `${opts.studioName} founded as a ${preset.label.toLowerCase()}.` }],
+    pendingEvents: [],
+    gameOver: false,
+  };
+
+  // Publisher-funded gets a starting contract on a stub project
+  if (opts.origin === "publisher-funded") {
+    const proj = genProject(rng, 0, { ownerStudioId: playerId, era, scope: "medium", publisherId: publishers[0].id });
+    state.projects.push(proj);
+    state.contracts.push({
+      id: uid("ctr"), publisherId: publishers[0].id, projectId: proj.id,
+      advance: 200000,
+      milestones: [
+        { atStage: "preprod", payment: 50000, paid: false },
+        { atStage: "production", payment: 80000, paid: false },
+        { atStage: "polish", payment: 50000, paid: false },
+        { atStage: "launched", payment: 20000, paid: false },
+      ],
+      marketingCommit: 100000, ipShare: 0.5, exclusivity: true, signedWeek: 0,
+    });
+    state.log.unshift({ week: 0, kind: "publisher", text: `${publishers[0].name} signed your debut project ${proj.title}.` });
+  }
+
+  return state;
+}
+
+export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; features?: number }): Project | null {
+  if (s.player.energy < 2) return null;
+  const rng = makeRngCtx(s.seed, s.rngState + Math.floor(Math.random() * 1000));
+  const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope });
+  if (opts.title) proj.title = opts.title;
+  if (opts.features) proj.features = Math.max(1, opts.features);
+  s.projects.push(proj);
+  s.player.energy -= 2;
+  s.log.unshift({ week: s.week, kind: "info", text: `New project started: ${proj.title} (${opts.genre}, ${opts.scope}).` });
+  return proj;
+}
+
+export function cancelProject(s: GameState, projectId: string) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.ownerStudioId !== s.player.id) return;
+  p.stage = "cancelled";
+  for (const st of s.staff) if (st.assignedProjectId === projectId) st.assignedProjectId = null;
+  s.log.unshift({ week: s.week, kind: "info", text: `Project cancelled: ${p.title}.` });
+}
+
+export function cutFeatures(s: GameState, projectId: string, count: number) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  const c = clamp(count, 0, p.features);
+  p.features -= c;
+  p.cutFeatures += c;
+  for (const st of s.staff) if (st.assignedProjectId === projectId) st.burnout = clamp(st.burnout - 2 * c, 0, 100);
+  s.log.unshift({ week: s.week, kind: "info", text: `Cut ${c} features from ${p.title}.` });
+}
+
+export function assignStaff(s: GameState, staffId: string, projectId: string | null) {
+  const st = s.staff.find(x => x.id === staffId); if (!st) return;
+  st.assignedProjectId = projectId;
+}
+
+export function hireStaff(s: GameState, role: StaffRole = "junior") {
+  if (s.player.energy < 1) return null;
+  const rng = makeRngCtx(s.seed, s.rngState + Math.floor(Math.random() * 1000));
+  const st = genStaff(rng, s.week, role);
+  // Hiring fee ~ 4 weeks salary
+  s.player.cash -= st.salary * 4;
+  s.staff.push(st);
+  s.player.energy -= 1;
+  s.log.unshift({ week: s.week, kind: "hire", text: `Hired ${st.name} (${role}, ${st.goal}).` });
+  return st;
+}
+
+export function fireStaff(s: GameState, staffId: string) {
+  const idx = s.staff.findIndex(x => x.id === staffId); if (idx < 0) return;
+  const st = s.staff[idx];
+  // Severance: 6 weeks salary
+  s.player.cash -= st.salary * 6;
+  s.staff.splice(idx, 1);
+  s.log.unshift({ week: s.week, kind: "fire", text: `Let go: ${st.name}.` });
+}
+
+export function spendOnMarketing(s: GameState, projectId: string, amount: number) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (s.player.cash < amount) return;
+  p.marketingSpend += amount;
+  s.player.cash -= amount;
+  s.log.unshift({ week: s.week, kind: "info", text: `Spent $${amount.toLocaleString()} marketing ${p.title}.` });
+}
