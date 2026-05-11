@@ -1,26 +1,524 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { useGame } from "@/game/store";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { downloadSave } from "@/game/persistence";
+import { GENRES, type Genre, type ScopeTier, type StaffRole } from "@/game/types";
 
 export const Route = createFileRoute("/")({
   component: Index,
+  head: () => ({ meta: [
+    { title: "GameDev Studio Simulator" },
+    { name: "description", content: "Text-based deep simulation of running a game development company across decades." },
+  ]}),
 });
 
-// IMPORTANT: Replace this placeholder. For sites with multiple pages (About, Services, Contact, etc.),
-// create separate route files (about.tsx, services.tsx, contact.tsx) — don't put all pages in this file.
-function PlaceholderIndex() {
+function Index() {
+  const { state, hydrate } = useGame();
+  useEffect(() => { hydrate(); }, [hydrate]);
+
+  if (!state) return <Landing />;
+  return <Dashboard />;
+}
+
+function Landing() {
+  const loadFromJson = useGame((s) => s.loadFromJson);
+  const fileRef = useRef<HTMLInputElement>(null);
+  function onFile(f: File | null) {
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => loadFromJson(String(r.result));
+    r.readAsText(f);
+  }
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen bg-background flex items-center justify-center p-6">
+      <Card className="max-w-xl w-full p-8 text-center space-y-4">
+        <h1 className="text-3xl font-bold">GameDev Studio Simulator</h1>
+        <p className="text-sm text-muted-foreground">
+          Run a game studio for decades. Hire and burn out staff, ship games (or don't),
+          weather console generations and the rise of live-service. Stay small or chase AAA.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
+          <Link to="/new-game">
+            <Button size="lg" className="w-full sm:w-auto">New Studio</Button>
+          </Link>
+          <Button size="lg" variant="outline" onClick={() => fileRef.current?.click()}>
+            Import Save
+          </Button>
+          <input ref={fileRef} type="file" accept="application/json" hidden
+            onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+        </div>
+      </Card>
     </div>
   );
 }
 
-function Index() {
-  return <PlaceholderIndex />;
+function Dashboard() {
+  const state = useGame((s) => s.state)!;
+  const advanceWeek = useGame((s) => s.advanceWeek);
+  const reset = useGame((s) => s.reset);
+  const loadFromJson = useGame((s) => s.loadFromJson);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const year = state.startYear + Math.floor(state.week / 52);
+  const wk = (state.week % 52) + 1;
+
+  function onFile(f: File | null) {
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => loadFromJson(String(r.result));
+    r.readAsText(f);
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Header */}
+      <header className="border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
+        <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center gap-3 justify-between">
+          <div className="flex items-center gap-3">
+            <h1 className="font-bold">{state.player.name}</h1>
+            <Badge variant="outline" className="uppercase">{state.player.tier}</Badge>
+            <Badge variant="secondary">{state.market.era}</Badge>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Year {year} · Week {wk}</span>
+            <span>·</span>
+            <span>${Math.round(state.player.cash).toLocaleString()}</span>
+            <span>·</span>
+            <span>Energy {state.player.energy}/{state.player.energyMax}</span>
+            <span>·</span>
+            <span>Rep {Math.round(state.player.reputation)}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {state.gameOver ? (
+              <Badge variant="destructive">GAME OVER</Badge>
+            ) : (
+              <>
+                <Button size="sm" onClick={() => advanceWeek(1)}>Advance Week</Button>
+                <Button size="sm" variant="outline" onClick={() => advanceWeek(4)}>+4w</Button>
+                <Button size="sm" variant="outline" onClick={() => advanceWeek(13)}>+Quarter</Button>
+              </>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => downloadSave(state)}>Export</Button>
+            <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>Import</Button>
+            <Button size="sm" variant="ghost" onClick={() => { if (confirm("Abandon this studio?")) reset(); }}>Reset</Button>
+            <input ref={fileRef} type="file" accept="application/json" hidden
+              onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
+          </div>
+        </div>
+      </header>
+
+      {state.gameOver && (
+        <div className="bg-destructive/10 border-b border-destructive/30 text-destructive-foreground px-4 py-2 text-sm text-center">
+          {state.gameOver.reason} — week {state.gameOver.week}.
+          <Button variant="link" size="sm" className="ml-2" onClick={() => reset()}>Start over</Button>
+        </div>
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 py-4">
+        <Tabs defaultValue="studio">
+          <TabsList>
+            <TabsTrigger value="studio">Studio</TabsTrigger>
+            <TabsTrigger value="projects">Projects</TabsTrigger>
+            <TabsTrigger value="staff">Staff</TabsTrigger>
+            <TabsTrigger value="market">Market</TabsTrigger>
+            <TabsTrigger value="publishers">Publishers</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="studio"><StudioTab /></TabsContent>
+          <TabsContent value="projects"><ProjectsTab /></TabsContent>
+          <TabsContent value="staff"><StaffTab /></TabsContent>
+          <TabsContent value="market"><MarketTab /></TabsContent>
+          <TabsContent value="publishers"><PublishersTab /></TabsContent>
+          <TabsContent value="history"><HistoryTab /></TabsContent>
+        </Tabs>
+      </main>
+    </div>
+  );
+}
+
+// ---------- Studio tab ----------
+
+function StudioTab() {
+  const state = useGame((s) => s.state)!;
+  const p = state.player;
+  const active = state.projects.filter(x => x.ownerStudioId === p.id && x.stage !== "launched" && x.stage !== "postlaunch" && x.stage !== "cancelled");
+  const shipped = state.projects.filter(x => p.shippedProjectIds.includes(x.id));
+  const tags = Object.entries(p.identityVector).filter(([,v]) => v > 0).sort((a,b) => b[1]-a[1]).slice(0,5);
+  const burn = state.staff.reduce((a,s)=>a+s.salary,0) + p.weeklyOverhead;
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+      <Card className="p-4">
+        <div className="text-xs text-muted-foreground">Cash</div>
+        <div className="text-2xl font-bold">${Math.round(p.cash).toLocaleString()}</div>
+        <div className="text-xs text-muted-foreground mt-1">Burn ${burn.toLocaleString()}/wk</div>
+      </Card>
+      <Card className="p-4">
+        <div className="text-xs text-muted-foreground">Reputation</div>
+        <div className="text-2xl font-bold">{Math.round(p.reputation)}</div>
+        <Progress value={p.reputation} className="mt-2" />
+      </Card>
+      <Card className="p-4">
+        <div className="text-xs text-muted-foreground">Staff</div>
+        <div className="text-2xl font-bold">{state.staff.length}</div>
+        <div className="text-xs text-muted-foreground mt-1">{state.staff.filter(s=>s.assignedProjectId).length} assigned</div>
+      </Card>
+      <Card className="p-4">
+        <div className="text-xs text-muted-foreground">Projects</div>
+        <div className="text-2xl font-bold">{active.length} <span className="text-sm text-muted-foreground">/ {shipped.length} shipped</span></div>
+      </Card>
+
+      <Card className="p-4 md:col-span-2">
+        <div className="text-xs uppercase text-muted-foreground mb-2">Creative identity</div>
+        {tags.length ? (
+          <div className="flex flex-wrap gap-2">
+            {tags.map(([t,v]) => <Badge key={t} variant="secondary">{t} · {v}</Badge>)}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No identity yet — ship a few games to build one.</p>}
+      </Card>
+
+      <Card className="p-4 md:col-span-2">
+        <div className="text-xs uppercase text-muted-foreground mb-2">Recent events</div>
+        <ul className="text-sm space-y-1">
+          {state.pendingEvents.slice(0, 5).map(e => (
+            <li key={e.id}><span className="text-muted-foreground">w{e.week}</span> · <strong>{e.title}</strong> — <span className="text-muted-foreground">{e.body}</span></li>
+          ))}
+          {state.pendingEvents.length === 0 && <li className="text-muted-foreground">No events yet.</li>}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+// ---------- Projects tab ----------
+
+function ProjectsTab() {
+  const state = useGame((s) => s.state)!;
+  const cancelProject = useGame((s) => s.cancelProject);
+  const cutFeatures = useGame((s) => s.cutFeatures);
+  const spendOnMarketing = useGame((s) => s.spendOnMarketing);
+
+  const mine = state.projects.filter(p => p.ownerStudioId === state.player.id);
+
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">{mine.length} project(s)</p>
+        <NewProjectDialog />
+      </div>
+      <Card>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Title</TableHead>
+              <TableHead>Genre</TableHead>
+              <TableHead>Scope</TableHead>
+              <TableHead>Stage</TableHead>
+              <TableHead>Progress</TableHead>
+              <TableHead>Team</TableHead>
+              <TableHead>Score</TableHead>
+              <TableHead>Sales</TableHead>
+              <TableHead></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {mine.map(p => {
+              const team = state.staff.filter(s => s.assignedProjectId === p.id).length;
+              return (
+                <TableRow key={p.id}>
+                  <TableCell className="font-medium">{p.title}</TableCell>
+                  <TableCell><Badge variant="outline">{p.genre}</Badge></TableCell>
+                  <TableCell>{p.scope}</TableCell>
+                  <TableCell><Badge variant="secondary">{p.stage}</Badge></TableCell>
+                  <TableCell className="w-32">
+                    <Progress value={p.stageProgress * 100} />
+                  </TableCell>
+                  <TableCell>{team}</TableCell>
+                  <TableCell>{p.reviewScore ?? "—"}</TableCell>
+                  <TableCell>{p.unitsSold ? p.unitsSold.toLocaleString() : "—"}</TableCell>
+                  <TableCell className="text-right">
+                    {p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled" && (
+                      <div className="flex gap-1 justify-end">
+                        <Button size="sm" variant="outline" onClick={() => { const n = parseInt(prompt("Cut how many features?","2")||"0",10); if (n>0) cutFeatures(p.id, n); }}>
+                          Cut ({p.features})
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => { const a = parseInt(prompt("Marketing $","20000")||"0",10); if (a>0) spendOnMarketing(p.id, a); }}>
+                          Market
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => { if (confirm("Cancel "+p.title+"?")) cancelProject(p.id); }}>Cancel</Button>
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            {mine.length === 0 && (
+              <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground py-8">No projects yet — start one.</TableCell></TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+function NewProjectDialog() {
+  const startProject = useGame((s) => s.startProject);
+  const energy = useGame((s) => s.state?.player.energy ?? 0);
+  const [open, setOpen] = useState(false);
+  const [genre, setGenre] = useState<Genre>("rpg");
+  const [scope, setScope] = useState<ScopeTier>("small");
+  const [features, setFeatures] = useState(8);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button disabled={energy < 2}>+ New Project (2 energy)</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Start a new project</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Genre</Label>
+            <Select value={genre} onValueChange={(v) => setGenre(v as Genre)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{GENRES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Scope</Label>
+            <Select value={scope} onValueChange={(v) => setScope(v as ScopeTier)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(["small","medium","large","epic"] as ScopeTier[]).map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Planned features</Label>
+            <Input type="number" min={1} max={100} value={features} onChange={(e) => setFeatures(parseInt(e.target.value || "1",10))} />
+            <p className="text-xs text-muted-foreground mt-1">More features → richer game, but feature creep slows production.</p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={() => { startProject(null as any, { genre, scope, features }); setOpen(false); }}>Start</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------- Staff tab ----------
+
+function StaffTab() {
+  const state = useGame((s) => s.state)!;
+  const assignStaff = useGame((s) => s.assignStaff);
+  const fireStaff = useGame((s) => s.fireStaff);
+  const hireStaff = useGame((s) => s.hireStaff);
+
+  const myProjects = state.projects.filter(p => p.ownerStudioId === state.player.id && p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled");
+
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="flex justify-end gap-2">
+        {(["junior","mid","senior","lead"] as StaffRole[]).map(role =>
+          <Button key={role} size="sm" variant="outline" onClick={() => hireStaff(role)} disabled={state.player.energy < 1}>+ Hire {role}</Button>
+        )}
+      </div>
+      <Card>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead>Specialty</TableHead>
+              <TableHead>Skills (D/P/A/W/Au/Pr)</TableHead>
+              <TableHead>Mood</TableHead>
+              <TableHead>Burnout</TableHead>
+              <TableHead>$/wk</TableHead>
+              <TableHead>Assignment</TableHead>
+              <TableHead></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {state.staff.map(s => (
+              <TableRow key={s.id}>
+                <TableCell className="font-medium">{s.name}</TableCell>
+                <TableCell><Badge variant="outline">{s.role}</Badge></TableCell>
+                <TableCell>{s.goal}</TableCell>
+                <TableCell className="text-xs font-mono">
+                  {s.skills.design}/{s.skills.prog}/{s.skills.art}/{s.skills.writing}/{s.skills.audio}/{s.skills.prod}
+                </TableCell>
+                <TableCell>{Math.round(s.mood)}</TableCell>
+                <TableCell><span className={s.burnout > 70 ? "text-destructive" : ""}>{Math.round(s.burnout)}</span></TableCell>
+                <TableCell>${s.salary.toLocaleString()}</TableCell>
+                <TableCell>
+                  <Select value={s.assignedProjectId ?? "none"} onValueChange={(v) => assignStaff(s.id, v === "none" ? null : v)}>
+                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">— Idle —</SelectItem>
+                      {myProjects.map(p => <SelectItem key={p.id} value={p.id}>{p.title}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell><Button size="sm" variant="ghost" onClick={() => { if (confirm("Fire " + s.name + "?")) fireStaff(s.id); }}>Fire</Button></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+// ---------- Market tab ----------
+
+function MarketTab() {
+  const state = useGame((s) => s.state)!;
+  const rivals = state.aiStudios.filter(a => a.alive).sort((a,b) => b.reputation - a.reputation);
+  const recentRivalGames = state.projects
+    .filter(p => p.ownerStudioId !== state.player.id && p.stage === "launched")
+    .sort((a,b) => b.weeksSinceLaunch - a.weeksSinceLaunch).slice(0, 10);
+
+  return (
+    <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <Card className="p-4">
+        <h3 className="font-semibold mb-2">Genre demand · {state.market.era}</h3>
+        <div className="space-y-1.5">
+          {Object.entries(state.market.genreDemand).map(([g, v]) => (
+            <div key={g} className="flex items-center gap-2 text-sm">
+              <span className="w-28 text-muted-foreground">{g}</span>
+              <div className="flex-1 h-2 bg-muted rounded">
+                <div className="h-2 bg-primary rounded" style={{ width: `${Math.min(100, v * 50)}%` }} />
+              </div>
+              <span className="w-10 text-right text-xs text-muted-foreground">{v.toFixed(2)}x</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card className="p-4">
+        <h3 className="font-semibold mb-2">Rival studios ({rivals.length})</h3>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Studio</TableHead><TableHead>Rep</TableHead><TableHead>Staff</TableHead><TableHead>Genre</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rivals.slice(0, 10).map(a => (
+              <TableRow key={a.id}>
+                <TableCell>{a.name}</TableCell>
+                <TableCell>{Math.round(a.reputation)}</TableCell>
+                <TableCell>{a.staffCount}</TableCell>
+                <TableCell><Badge variant="outline">{a.prefersGenre}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+
+      <Card className="p-4 lg:col-span-2">
+        <h3 className="font-semibold mb-2">Recent rival releases</h3>
+        {recentRivalGames.length ? (
+          <ul className="text-sm space-y-1">
+            {recentRivalGames.map(p => {
+              const studio = state.aiStudios.find(a => a.id === p.ownerStudioId);
+              return <li key={p.id}><strong>{p.title}</strong> ({p.genre}) by {studio?.name ?? "—"}</li>;
+            })}
+          </ul>
+        ) : <p className="text-sm text-muted-foreground">No rival releases yet.</p>}
+      </Card>
+    </div>
+  );
+}
+
+// ---------- Publishers tab ----------
+
+function PublishersTab() {
+  const state = useGame((s) => s.state)!;
+  return (
+    <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <Card className="p-4">
+        <h3 className="font-semibold mb-2">Active contracts ({state.contracts.length})</h3>
+        {state.contracts.length === 0 && <p className="text-sm text-muted-foreground">No publisher contracts. Build a reputation and they'll find you.</p>}
+        <div className="space-y-2">
+          {state.contracts.map(c => {
+            const pub = state.publishers.find(p => p.id === c.publisherId);
+            const proj = state.projects.find(p => p.id === c.projectId);
+            return (
+              <div key={c.id} className="border border-border rounded p-3">
+                <div className="flex justify-between"><strong>{pub?.name}</strong><span className="text-xs text-muted-foreground">{proj?.title}</span></div>
+                <div className="text-xs text-muted-foreground mt-1">Advance ${c.advance.toLocaleString()} · IP share {Math.round(c.ipShare*100)}%</div>
+                <ul className="mt-2 text-xs space-y-0.5">
+                  {c.milestones.map((m,i) => (
+                    <li key={i} className={m.paid ? "text-muted-foreground line-through" : ""}>
+                      ${m.payment.toLocaleString()} at {m.atStage}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      <Card className="p-4">
+        <h3 className="font-semibold mb-2">Publishers in market</h3>
+        <Table>
+          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Rep</TableHead><TableHead>Relationship</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {state.publishers.map(p => (
+              <TableRow key={p.id}>
+                <TableCell>{p.name}</TableCell>
+                <TableCell>{p.reputation}</TableCell>
+                <TableCell>{p.relationship}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+// ---------- History tab ----------
+
+function HistoryTab() {
+  const state = useGame((s) => s.state)!;
+  return (
+    <Card className="mt-3 p-0">
+      <Table>
+        <TableHeader>
+          <TableRow><TableHead className="w-20">Week</TableHead><TableHead className="w-28">Kind</TableHead><TableHead>Event</TableHead></TableRow>
+        </TableHeader>
+        <TableBody>
+          {state.log.map((e, i) => (
+            <TableRow key={i}>
+              <TableCell className="text-muted-foreground">w{e.week}</TableCell>
+              <TableCell><Badge variant="outline">{e.kind}</Badge></TableCell>
+              <TableCell>{e.text}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  );
 }
