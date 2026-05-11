@@ -1,0 +1,457 @@
+// All 11 systems in one file. Each is a pure function (state, ctx) => state-mutations
+// applied in place onto a draft (we use plain mutation since store wraps with structuredClone on save).
+// Run order is fixed in tick.ts.
+
+import {
+  GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage,
+} from "./types";
+import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
+import {
+  FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
+  STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
+  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES,
+} from "./data";
+
+export interface SysCtx { rng: RngCtx; }
+
+// ---------- helpers ----------
+
+const STAGE_NAMES_LC: Record<ProjectStage, string> = {
+  concept: "concept", prototype: "prototype", preprod: "pre-production",
+  production: "production", polish: "polish", cert: "certification",
+  launched: "launched", postlaunch: "post-launch", cancelled: "cancelled",
+};
+
+export function genStaff(rng: RngCtx, week: number, role: StaffRole = "junior", bias?: Discipline): Staff {
+  const base = role === "junior" ? 35 : role === "mid" ? 55 : role === "senior" ? 70 : role === "lead" ? 78 : 82;
+  const skills = Object.fromEntries(DISCIPLINES.map(d => {
+    const v = clamp(rng.gauss(base - 15, 12) + (bias === d ? 15 : 0), 5, 99);
+    return [d, Math.round(v)];
+  })) as Record<Discipline, number>;
+  const main = bias ?? rng.pick(DISCIPLINES);
+  skills[main] = clamp(skills[main] + 10, 5, 99);
+  const salaryByRole: Record<StaffRole, number> = { junior: 1200, mid: 1900, senior: 2800, lead: 3600, director: 4500 };
+  return {
+    id: uid("staff"),
+    name: `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`,
+    role,
+    skills,
+    traits: {
+      ego: clamp(rng.gauss(40, 20), 0, 100),
+      workEthic: clamp(rng.gauss(60, 18), 0, 100),
+      creativity: clamp(rng.gauss(55, 20), 0, 100),
+      efficiency: clamp(rng.gauss(55, 18), 0, 100),
+      burnoutTol: clamp(rng.gauss(55, 20), 0, 100),
+    },
+    salary: Math.round(salaryByRole[role] * (0.8 + rng.next() * 0.5)),
+    mood: 70,
+    burnout: 10,
+    loyalty: clamp(rng.gauss(55, 15), 0, 100),
+    hiredWeek: week,
+    contractEndWeek: week + 52 + rng.int(0, 52),
+    goal: main,
+    assignedProjectId: null,
+  };
+}
+
+export function genGameTitle(rng: RngCtx): string {
+  return `${rng.pick(GAME_TITLE_LEFT)} ${rng.pick(GAME_TITLE_RIGHT)}`;
+}
+
+export function genProject(rng: RngCtx, week: number, opts: {
+  ownerStudioId: string; era: string; genre?: Genre; scope?: ScopeTier; publisherId?: string | null;
+}): Project {
+  const scope = opts.scope ?? rng.pick(["small","medium","large"] as ScopeTier[]);
+  const stageQuality = Object.fromEntries(PIPELINE.map(s => [s, 0])) as Record<ProjectStage, number>;
+  return {
+    id: uid("proj"),
+    title: genGameTitle(rng),
+    genre: opts.genre ?? rng.pick(GENRES),
+    scope,
+    startedWeek: week,
+    stage: "concept",
+    stageProgress: 0,
+    stageQuality,
+    features: SCOPE_FEATURE_COUNT[scope],
+    cutFeatures: 0,
+    budget: 0,
+    publisherId: opts.publisherId ?? null,
+    marketingSpend: 0,
+    reviewScore: null,
+    unitsSold: 0,
+    weeksSinceLaunch: 0,
+    identityTags: [],
+    era: opts.era,
+    ownerStudioId: opts.ownerStudioId,
+  };
+}
+
+function currentYear(s: GameState): number {
+  return s.startYear + Math.floor(s.week / 52);
+}
+
+function log(s: GameState, kind: any, text: string) {
+  s.log.unshift({ week: s.week, kind, text });
+  if (s.log.length > 500) s.log.length = 500;
+}
+
+// ---------- 1. Tech-era system (yearly) ----------
+
+export function techEraSystem(s: GameState, _ctx: SysCtx) {
+  const year = currentYear(s);
+  let target = s.market.era;
+  for (const e of ERA_TIMELINE) if (year >= e.startYear) target = e.era;
+  if (target !== s.market.era) {
+    s.market.era = target;
+    s.market.yearsSinceEraShift = 0;
+    log(s, "era", `Industry has entered the ${target} era.`);
+    // Reset genre demand from era bias
+    const next: Record<Genre, number> = { ...s.market.genreDemand };
+    for (const g of GENRES) next[g] = 1;
+    const bias = ERA_GENRE_BIAS[target] ?? {};
+    for (const k of Object.keys(bias) as Genre[]) next[k] = bias[k]!;
+    s.market.genreDemand = next;
+  }
+  if (s.week % 52 === 0 && s.week > 0) s.market.yearsSinceEraShift += 1;
+}
+
+// ---------- 2. Staff system ----------
+
+export function staffSystem(s: GameState, ctx: SysCtx) {
+  for (const st of s.staff) {
+    // Burnout grows when assigned to a project, decays when idle
+    if (st.assignedProjectId) {
+      const stress = (100 - st.traits.burnoutTol) / 100;
+      st.burnout = clamp(st.burnout + 0.6 + stress * 0.5, 0, 100);
+      st.mood = clamp(st.mood - 0.2, 0, 100);
+    } else {
+      st.burnout = clamp(st.burnout - 1.2, 0, 100);
+      st.mood = clamp(st.mood + 0.5, 0, 100);
+    }
+    // Yearly skill drift toward goal
+    if (s.week % 52 === 0 && s.week > 0) {
+      st.skills[st.goal] = clamp(st.skills[st.goal] + ctx.rng.int(1, 4), 0, 99);
+    }
+    // Quit checks
+    if (st.burnout > 85 && ctx.rng.chance(0.05)) {
+      st.assignedProjectId = null;
+      st.mood = clamp(st.mood - 30, 0, 100);
+      log(s, "fire", `${st.name} took stress leave (burnout ${Math.round(st.burnout)}).`);
+    }
+    if (st.contractEndWeek <= s.week && ctx.rng.chance(0.2 - st.loyalty / 500)) {
+      // Contract ended; not auto-renewed
+      // (keep them: simpler v1 — auto-renew on same terms)
+      st.contractEndWeek = s.week + 52;
+    }
+  }
+}
+
+// ---------- 3. Project pipeline system ----------
+
+export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") continue;
+    const team = s.staff.filter(st => st.assignedProjectId === p.id);
+    if (team.length === 0) continue;
+
+    const stageWeights = STAGE_DISCIPLINE_WEIGHT[p.stage] ?? {};
+    const budgetWeeks = (STAGE_WORK_BUDGET[p.scope]?.[p.stage] ?? 8);
+
+    // Compute weekly progress as weighted skill sum scaled by budget
+    let staffWeekContribution = 0;
+    let qualitySum = 0;
+    for (const st of team) {
+      const eff = (1 - st.burnout / 200) * (0.6 + st.traits.efficiency / 200);
+      let contrib = 0;
+      let qual = 0;
+      for (const d of DISCIPLINES) {
+        const w = stageWeights[d] ?? 0;
+        if (!w) continue;
+        contrib += w * (st.skills[d] / 80) * eff;
+        qual += w * (st.skills[d] * 0.6 + st.traits.creativity * 0.4);
+      }
+      staffWeekContribution += contrib;
+      qualitySum += qual;
+      // Cost: salary already paid in finance; project tracks budget
+      p.budget += st.salary;
+    }
+
+    // Feature creep penalty: more features than scope baseline slows progress
+    const baseline = SCOPE_FEATURE_COUNT[p.scope];
+    const creep = Math.max(0, p.features - baseline);
+    const creepPenalty = 1 / (1 + creep * 0.05);
+
+    const progressDelta = (staffWeekContribution / budgetWeeks) * creepPenalty;
+    p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
+
+    // Accumulate stage quality (capped)
+    p.stageQuality[p.stage] = clamp(
+      p.stageQuality[p.stage] + (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6,
+      0, 100,
+    );
+
+    // Stage advance
+    if (p.stageProgress >= 1) {
+      const idx = PIPELINE.indexOf(p.stage);
+      const next = PIPELINE[idx + 1];
+      if (next === "launched") {
+        // Trigger launch in reviewSystem next tick
+        p.stage = "launched";
+        p.stageProgress = 0;
+      } else if (next) {
+        log(s, "info", `${p.title} advanced to ${STAGE_NAMES_LC[next]}.`);
+        p.stage = next;
+        p.stageProgress = 0;
+      }
+    }
+  }
+}
+
+// ---------- 4. Finance system ----------
+
+export function financeSystem(s: GameState, _ctx: SysCtx) {
+  // Pay salaries weekly (regardless of assignment — salaries are already real)
+  let salaries = 0;
+  for (const st of s.staff) salaries += st.salary;
+  s.player.cash -= salaries + s.player.weeklyOverhead;
+
+  // Milestone payments due
+  for (const c of s.contracts) {
+    const project = s.projects.find(p => p.id === c.projectId);
+    if (!project) continue;
+    for (const m of c.milestones) {
+      if (m.paid) continue;
+      const reachedIdx = PIPELINE.indexOf(project.stage);
+      const milestoneIdx = PIPELINE.indexOf(m.atStage);
+      if (reachedIdx >= milestoneIdx) {
+        s.player.cash += m.payment;
+        m.paid = true;
+        log(s, "publisher", `Milestone payment $${m.payment.toLocaleString()} received for ${project.title}.`);
+      }
+    }
+  }
+
+  // Bankruptcy
+  if (s.player.cash < -50000 && !s.gameOver) {
+    s.gameOver = { reason: "Bankruptcy — cash reserves exhausted.", week: s.week };
+    log(s, "bankrupt", "Studio has gone bankrupt.");
+  }
+}
+
+// ---------- 5. Review + sales system ----------
+
+export function reviewSystem(s: GameState, ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.stage !== "launched" || p.reviewScore != null) continue;
+    // Weighted stage quality
+    const weights: Record<ProjectStage, number> = {
+      concept: 0.05, prototype: 0.1, preprod: 0.1, production: 0.4, polish: 0.25, cert: 0.1,
+      launched: 0, postlaunch: 0, cancelled: 0,
+    };
+    let q = 0, w = 0;
+    for (const stage of PIPELINE) {
+      const we = weights[stage]; if (!we) continue;
+      q += p.stageQuality[stage] * we; w += we;
+    }
+    let score = q / Math.max(0.001, w);
+    // Era fit
+    const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
+    score += ((eraBias[p.genre] ?? 1) - 1) * 10;
+    // Cut features penalty (slight hit per cut beyond 2)
+    score -= Math.max(0, p.cutFeatures - 2) * 1.5;
+    // Identity fit bonus from owner studio
+    if (p.ownerStudioId === s.player.id) {
+      const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
+      for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.05;
+    }
+    score += ctx.rng.gauss(0, 6);
+    p.reviewScore = clamp(Math.round(score), 1, 100);
+    log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100.`);
+
+    // Owner side-effects
+    if (p.ownerStudioId === s.player.id) {
+      s.player.shippedProjectIds.push(p.id);
+      const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: p.reviewScore });
+      p.identityTags = tags;
+      for (const t of tags) s.player.identityVector[t] = (s.player.identityVector[t] ?? 0) + 5;
+      s.player.reputation = clamp(s.player.reputation + (p.reviewScore - 60) / 5, 0, 100);
+      // Free up assigned staff
+      for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
+    }
+  }
+}
+
+export function salesSystem(s: GameState, ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.stage !== "launched") continue;
+    p.weeksSinceLaunch += 1;
+
+    if (p.ownerStudioId !== s.player.id) continue;
+    // Sales curve: peak in week 1-3, decay over time
+    const review = (p.reviewScore ?? 60) / 100;
+    const demand = (s.market.genreDemand[p.genre] ?? 1);
+    const repFactor = 0.5 + s.player.reputation / 100;
+    const scopeBase: Record<ScopeTier, number> = { small: 8000, medium: 35000, large: 150000, epic: 600000 };
+    const peak = scopeBase[p.scope] * review * demand * repFactor * (1 + p.marketingSpend / 200000);
+    const t = p.weeksSinceLaunch;
+    const weekUnits = Math.max(0, Math.round(peak * Math.exp(-t / 8) * (0.7 + ctx.rng.next() * 0.6)));
+    p.unitsSold += weekUnits;
+    const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+    let revenue = weekUnits * price;
+    // Publisher takes a cut
+    const contract = s.contracts.find(c => c.projectId === p.id);
+    if (contract) revenue *= (1 - contract.ipShare);
+    s.player.cash += revenue;
+
+    // Move to post-launch after 12 weeks
+    if (p.weeksSinceLaunch >= 12) {
+      p.stage = "postlaunch";
+      log(s, "ship", `${p.title} entering long tail. Units to date: ${p.unitsSold.toLocaleString()}.`);
+    }
+  }
+}
+
+// ---------- 6. Publisher system ----------
+
+export function publisherSystem(s: GameState, ctx: SysCtx) {
+  // Occasionally publishers offer contracts on unlinked projects in concept/prototype
+  if (s.player.tier === "solo" && s.player.reputation < 25) return;
+  if (!ctx.rng.chance(0.04)) return;
+  const candidate = s.projects.find(p =>
+    p.ownerStudioId === s.player.id && !p.publisherId &&
+    (p.stage === "concept" || p.stage === "prototype") &&
+    p.scope !== "small",
+  );
+  if (!candidate) return;
+  const pub = ctx.rng.pick(s.publishers);
+  if (!pub) return;
+  const advance = candidate.scope === "medium" ? 80000 : candidate.scope === "large" ? 250000 : 600000;
+  const contract: PublisherContract = {
+    id: uid("ctr"), publisherId: pub.id, projectId: candidate.id,
+    advance,
+    milestones: [
+      { atStage: "preprod",     payment: Math.round(advance * 0.2), paid: false },
+      { atStage: "production",  payment: Math.round(advance * 0.3), paid: false },
+      { atStage: "polish",      payment: Math.round(advance * 0.3), paid: false },
+      { atStage: "launched",    payment: Math.round(advance * 0.2), paid: false },
+    ],
+    marketingCommit: advance * 0.4,
+    ipShare: 0.5,
+    exclusivity: false,
+    signedWeek: s.week,
+  };
+  // Auto-accept for now (UI later); sign immediately
+  candidate.publisherId = pub.id;
+  s.contracts.push(contract);
+  s.player.cash += advance;
+  log(s, "publisher", `${pub.name} signed ${candidate.title} ($${advance.toLocaleString()} advance).`);
+}
+
+// ---------- 7. AI rival studios ----------
+
+export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
+  for (const ai of s.aiStudios) {
+    if (!ai.alive) continue;
+    if (!ai.activeProjectId) {
+      // Maybe start a project
+      if (ctx.rng.chance(0.08)) {
+        const proj = genProject(ctx.rng, s.week, {
+          ownerStudioId: ai.id, era: s.market.era, genre: ai.prefersGenre,
+          scope: ai.tier === "aaa" ? "large" : ai.tier === "aa" ? "medium" : "small",
+        });
+        s.projects.push(proj);
+        ai.activeProjectId = proj.id;
+      }
+      continue;
+    }
+    const proj = s.projects.find(p => p.id === ai.activeProjectId);
+    if (!proj) { ai.activeProjectId = null; continue; }
+    // Auto-progress AI projects (simpler model)
+    const speed = ai.staffCount * (0.6 + ai.reputation / 200);
+    const need = STAGE_WORK_BUDGET[proj.scope]?.[proj.stage] ?? 10;
+    proj.stageProgress = clamp(proj.stageProgress + speed / (need * 4), 0, 1);
+    proj.stageQuality[proj.stage] = clamp(
+      proj.stageQuality[proj.stage] + (40 + ai.reputation * 0.4) * 0.05, 0, 100,
+    );
+    if (proj.stageProgress >= 1) {
+      const idx = PIPELINE.indexOf(proj.stage);
+      const nxt = PIPELINE[idx + 1];
+      if (nxt === "launched") {
+        proj.stage = "launched"; proj.stageProgress = 0;
+        log(s, "rival", `${ai.name} released ${proj.title} (${proj.genre}).`);
+        ai.activeProjectId = null;
+        ai.cash += 200000 * Math.random();
+      } else if (nxt) {
+        proj.stage = nxt; proj.stageProgress = 0;
+      }
+    }
+  }
+}
+
+// ---------- 8. Competitor lifecycle ----------
+
+export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
+  if (s.week % 26 !== 0) return; // semi-annually
+  // Bankrupt low-rep studios occasionally
+  for (const ai of s.aiStudios) {
+    if (!ai.alive) continue;
+    if (ai.reputation < 10 && ctx.rng.chance(0.1)) {
+      ai.alive = false;
+      log(s, "rival", `${ai.name} closed its doors.`);
+    }
+  }
+  // Birth a new studio occasionally
+  if (ctx.rng.chance(0.4) && s.aiStudios.filter(a => a.alive).length < 12) {
+    const name = ctx.rng.pick(AI_STUDIO_NAMES) + " " + ctx.rng.int(2, 99);
+    s.aiStudios.push({
+      id: uid("ai"), name, tier: "indie", reputation: ctx.rng.int(5, 25), cash: 50000,
+      staffCount: ctx.rng.int(2, 6), activeProjectId: null,
+      prefersGenre: ctx.rng.pick(GENRES), alive: true, foundedWeek: s.week,
+    });
+    log(s, "rival", `New studio founded: ${name}.`);
+  }
+}
+
+// ---------- 9. Event system ----------
+
+export function eventSystem(s: GameState, ctx: SysCtx) {
+  for (const card of EVENT_DECK) {
+    if (!ctx.rng.chance(card.chance(s.week))) continue;
+    const built = card.build();
+    const ev: GameEvent = { id: uid("ev"), week: s.week, title: built.title, body: built.body, resolved: true };
+    s.pendingEvents.unshift(ev);
+    log(s, "event", built.title);
+    // Side effects for select events
+    if (card.id === "ev_burnout_wave") for (const st of s.staff) st.burnout = clamp(st.burnout + 8, 0, 100);
+    if (card.id === "ev_press_buzz") s.player.reputation = clamp(s.player.reputation + 2, 0, 100);
+    if (card.id === "ev_engine_bug") {
+      const active = s.projects.find(p => p.ownerStudioId === s.player.id && p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled");
+      if (active) active.stageProgress = Math.max(0, active.stageProgress - 0.05);
+    }
+    if (s.pendingEvents.length > 50) s.pendingEvents.length = 50;
+  }
+}
+
+// ---------- 10. Tier upgrade (passive) ----------
+
+export function tierUpgradeSystem(s: GameState, _ctx: SysCtx) {
+  const staffN = s.staff.length;
+  const rep = s.player.reputation;
+  let tier = s.player.tier;
+  if (staffN >= 3 && rep >= 10) tier = "indie";
+  if (staffN >= 12 && rep >= 35) tier = "aa";
+  if (staffN >= 40 && rep >= 65) tier = "aaa";
+  if (tier !== s.player.tier) {
+    log(s, "info", `Studio recognized as ${tier.toUpperCase()} tier.`);
+    s.player.tier = tier;
+    s.player.energyMax = tier === "solo" ? 6 : tier === "indie" ? 8 : tier === "aa" ? 10 : 12;
+  }
+}
+
+// ---------- 11. Energy refresh ----------
+
+export function energyRefreshSystem(s: GameState, _ctx: SysCtx) {
+  s.player.energy = s.player.energyMax;
+}

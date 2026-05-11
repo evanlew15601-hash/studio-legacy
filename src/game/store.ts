@@ -1,0 +1,77 @@
+import { create } from "zustand";
+import { GameState } from "./types";
+import { tick } from "./tick";
+import { saveLocal, loadLocal } from "./persistence";
+import * as cmd from "./commands";
+
+interface Store {
+  state: GameState | null;
+  hydrate: () => void;
+  newGame: (opts: cmd.NewGameOptions) => void;
+  loadFromJson: (json: string) => void;
+  reset: () => void;
+  // tick controls
+  advanceWeek: (n?: number) => void;
+  // commands
+  startProject: typeof cmd.startProject;
+  cancelProject: (id: string) => void;
+  cutFeatures: (id: string, n: number) => void;
+  assignStaff: (staffId: string, projectId: string | null) => void;
+  hireStaff: (role?: any) => void;
+  fireStaff: (staffId: string) => void;
+  spendOnMarketing: (projectId: string, amount: number) => void;
+}
+
+function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
+  if (!s) return s;
+  // structuredClone keeps zustand happy with immutable references at the top level
+  const draft = structuredClone(s);
+  fn(draft);
+  saveLocal(draft);
+  return draft;
+}
+
+export const useGame = create<Store>((set, get) => ({
+  state: null,
+
+  hydrate: () => {
+    const s = loadLocal();
+    if (s) set({ state: s });
+  },
+
+  newGame: (opts) => {
+    const s = cmd.createNewGame(opts);
+    saveLocal(s);
+    set({ state: s });
+  },
+
+  loadFromJson: (json) => {
+    try {
+      const s = JSON.parse(json);
+      saveLocal(s);
+      set({ state: s });
+    } catch (e) { console.error("Bad save", e); }
+  },
+
+  reset: () => {
+    if (typeof window !== "undefined") localStorage.removeItem("gdsim:save");
+    set({ state: null });
+  },
+
+  advanceWeek: (n = 1) => {
+    set({ state: mutate(get().state, (s) => { for (let i = 0; i < n; i++) tick(s); }) });
+  },
+
+  startProject: ((_s: any, opts: any) => {
+    let result: any = null;
+    set({ state: mutate(get().state, (s) => { result = cmd.startProject(s, opts); }) });
+    return result;
+  }) as any,
+
+  cancelProject: (id) => set({ state: mutate(get().state, (s) => cmd.cancelProject(s, id)) }),
+  cutFeatures: (id, n) => set({ state: mutate(get().state, (s) => cmd.cutFeatures(s, id, n)) }),
+  assignStaff: (staffId, projectId) => set({ state: mutate(get().state, (s) => cmd.assignStaff(s, staffId, projectId)) }),
+  hireStaff: (role) => set({ state: mutate(get().state, (s) => { cmd.hireStaff(s, role); }) }),
+  fireStaff: (id) => set({ state: mutate(get().state, (s) => cmd.fireStaff(s, id)) }),
+  spendOnMarketing: (id, amount) => set({ state: mutate(get().state, (s) => cmd.spendOnMarketing(s, id, amount)) }),
+}));

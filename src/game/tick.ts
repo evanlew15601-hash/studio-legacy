@@ -1,0 +1,29 @@
+import { GameState } from "./types";
+import { makeRngCtx } from "./rng";
+import {
+  techEraSystem, staffSystem, projectPipelineSystem, financeSystem, reviewSystem,
+  salesSystem, publisherSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
+  eventSystem, tierUpgradeSystem, energyRefreshSystem,
+} from "./systems";
+
+// Run one in-game week. Mutates state in place.
+export function tick(s: GameState): GameState {
+  if (s.gameOver) return s;
+  s.week += 1;
+  s.rngState += 1;
+  const ctx = { rng: makeRngCtx(s.seed, s.rngState) };
+
+  energyRefreshSystem(s, ctx);
+  techEraSystem(s, ctx);
+  staffSystem(s, ctx);
+  projectPipelineSystem(s, ctx);
+  reviewSystem(s, ctx);
+  salesSystem(s, ctx);
+  publisherSystem(s, ctx);
+  aiStudioReleaseSystem(s, ctx);
+  competitorLifecycleSystem(s, ctx);
+  eventSystem(s, ctx);
+  tierUpgradeSystem(s, ctx);
+  financeSystem(s, ctx);
+  return s;
+}
