@@ -62,9 +62,9 @@ export const useGame = create<Store>((set, get) => ({
     set({ state: mutate(get().state, (s) => { for (let i = 0; i < n; i++) tick(s); }) });
   },
 
-  startProject: ((_s, opts) => {
+  startProject: ((_s: any, opts: any) => {
     let result: any = null;
-    set({ state: mutate(get().state, (s) => { result = cmd.startProject(s, opts as any); }) });
+    set({ state: mutate(get().state, (s) => { result = cmd.startProject(s, opts); }) });
     return result;
   }) as any,
 
