@@ -1,0 +1,178 @@
+// Domain types for the game-dev studio sim.
+// All state mutations flow through commands.ts; systems read/write this shape.
+
+export type Discipline = "design" | "prog" | "art" | "writing" | "audio" | "prod";
+export const DISCIPLINES: Discipline[] = ["design", "prog", "art", "writing", "audio", "prod"];
+
+export type Skills = Record<Discipline, number>; // 0..100
+
+export interface Traits {
+  ego: number;          // 0..100
+  workEthic: number;    // 0..100
+  creativity: number;   // 0..100
+  efficiency: number;   // 0..100
+  burnoutTol: number;   // 0..100
+}
+
+export type StaffRole = "junior" | "mid" | "senior" | "lead" | "director";
+
+export interface Staff {
+  id: string;
+  name: string;
+  role: StaffRole;
+  skills: Skills;
+  traits: Traits;
+  salary: number;        // weekly $
+  mood: number;          // 0..100
+  burnout: number;       // 0..100 (high=bad)
+  loyalty: number;       // 0..100
+  hiredWeek: number;
+  contractEndWeek: number; // weeks
+  goal: Discipline;       // skill they're trying to grow
+  assignedProjectId: string | null;
+}
+
+export type ProjectStage =
+  | "concept" | "prototype" | "preprod" | "production"
+  | "polish" | "cert" | "launched" | "postlaunch" | "cancelled";
+
+export const PIPELINE: ProjectStage[] = [
+  "concept", "prototype", "preprod", "production", "polish", "cert", "launched", "postlaunch",
+];
+
+export type Genre =
+  | "rpg" | "shooter" | "strategy" | "puzzle" | "platformer"
+  | "sim" | "narrative" | "horror" | "racing" | "sports" | "live-service";
+
+export const GENRES: Genre[] = [
+  "rpg","shooter","strategy","puzzle","platformer","sim","narrative","horror","racing","sports","live-service",
+];
+
+export type ScopeTier = "small" | "medium" | "large" | "epic";
+
+export interface Project {
+  id: string;
+  title: string;
+  genre: Genre;
+  scope: ScopeTier;
+  startedWeek: number;
+  stage: ProjectStage;
+  stageProgress: number;       // 0..1 within current stage
+  stageQuality: Record<ProjectStage, number>; // 0..100 contributed at each stage
+  features: number;            // planned features
+  cutFeatures: number;         // count of features cut (review hit, less burnout)
+  budget: number;              // total spent so far
+  publisherId: string | null;
+  marketingSpend: number;
+  reviewScore: number | null;  // 0..100 once shipped
+  unitsSold: number;
+  weeksSinceLaunch: number;
+  identityTags: IdentityTag[]; // tags this project earned
+  era: string;                 // tech era when started
+  ownerStudioId: string;       // playerStudio or AI id
+}
+
+export type IdentityTag =
+  | "experimental" | "reliable-rpg" | "live-service" | "narrative"
+  | "buggy-ambitious" | "polished" | "innovator" | "franchise";
+
+export interface PublisherContract {
+  id: string;
+  publisherId: string;
+  projectId: string;
+  advance: number;
+  milestones: { atStage: ProjectStage; payment: number; paid: boolean }[];
+  marketingCommit: number;
+  ipShare: number;            // 0..1, publisher's share
+  exclusivity: boolean;
+  signedWeek: number;
+}
+
+export interface Publisher {
+  id: string;
+  name: string;
+  cash: number;
+  reputation: number;          // 0..100
+  relationship: number;        // -100..100 vs player
+  prefersGenres: Genre[];
+}
+
+export type StudioTier = "solo" | "indie" | "aa" | "aaa";
+
+export interface PlayerStudio {
+  id: string;
+  name: string;
+  origin: StudioOrigin;
+  tier: StudioTier;
+  cash: number;
+  weeklyOverhead: number;       // office, licenses
+  reputation: number;           // 0..100
+  identityVector: Record<IdentityTag, number>;
+  energy: number;               // current weekly executive attention
+  energyMax: number;
+  shippedProjectIds: string[];
+  founded: number;              // week
+}
+
+export interface AIStudio {
+  id: string;
+  name: string;
+  tier: StudioTier;
+  reputation: number;
+  cash: number;
+  staffCount: number;
+  activeProjectId: string | null;
+  prefersGenre: Genre;
+  alive: boolean;
+  foundedWeek: number;
+}
+
+export type StudioOrigin =
+  | "solo" | "friends-startup" | "former-aaa" | "publisher-funded" | "mod-team";
+
+export interface MarketState {
+  era: TechEra;
+  genreDemand: Record<Genre, number>; // 0.5..1.5 multipliers
+  yearsSinceEraShift: number;
+}
+
+export type TechEra =
+  | "16bit" | "early-3d" | "hd-online" | "mobile-rise"
+  | "live-service" | "streaming" | "ai-tools";
+
+export const ERA_ORDER: TechEra[] = [
+  "16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools",
+];
+
+export interface LogEntry {
+  week: number;
+  kind: "info" | "ship" | "review" | "hire" | "fire" | "event" | "bankrupt" | "rival" | "publisher" | "era";
+  text: string;
+}
+
+export interface GameEvent {
+  id: string;
+  week: number;
+  title: string;
+  body: string;
+  choices?: { label: string; id: string }[];
+  resolved: boolean;
+}
+
+export interface GameState {
+  schemaVersion: number;
+  seed: string;
+  rngState: number;            // counter for deterministic RNG
+  week: number;                // 0..N from start
+  startYear: number;
+  player: PlayerStudio;
+  staff: Staff[];
+  projects: Project[];
+  publishers: Publisher[];
+  contracts: PublisherContract[];
+  aiStudios: AIStudio[];
+  market: MarketState;
+  log: LogEntry[];
+  pendingEvents: GameEvent[];
+  gameOver: false | { reason: string; week: number };
+}
