@@ -10,8 +10,9 @@ import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
   FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
-  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES,
+  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG,
 } from "./data";
+import type { ProjectFeature } from "./types";
 
 export interface SysCtx { rng: RngCtx; }
 
@@ -63,18 +64,31 @@ export function genProject(rng: RngCtx, week: number, opts: {
   ownerStudioId: string; era: string; genre?: Genre; scope?: ScopeTier; publisherId?: string | null;
 }): Project {
   const scope = opts.scope ?? rng.pick(["small","medium","large"] as ScopeTier[]);
+  const genre = opts.genre ?? rng.pick(GENRES);
   const stageQuality = Object.fromEntries(PIPELINE.map(s => [s, 0])) as Record<ProjectStage, number>;
+  const baseDefs = baseFeaturesFor(genre, scope, opts.era as any);
+  const plannedFeatures: ProjectFeature[] = baseDefs.map(d => ({
+    id: uid("feat"),
+    catalogId: d.id,
+    name: d.name,
+    complexity: d.complexity,
+    qualityBonus: d.qualityBonus,
+    researched: true,
+    researchProgress: 1,
+    researchWeeks: 0,
+    researchCost: 0,
+  }));
   return {
     id: uid("proj"),
     title: genGameTitle(rng),
-    genre: opts.genre ?? rng.pick(GENRES),
+    genre,
     scope,
     startedWeek: week,
     stage: "concept",
     stageProgress: 0,
     stageQuality,
-    features: SCOPE_FEATURE_COUNT[scope],
-    cutFeatures: 0,
+    plannedFeatures,
+    cutFeatureIds: [],
     budget: 0,
     publisherId: opts.publisherId ?? null,
     marketingSpend: 0,
@@ -169,35 +183,50 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
       for (const d of DISCIPLINES) {
         const w = stageWeights[d] ?? 0;
         if (!w) continue;
-        contrib += w * (st.skills[d] / 80) * eff;
+        contrib += w * (st.skills[d] / 60) * eff;
         qual += w * (st.skills[d] * 0.6 + st.traits.creativity * 0.4);
       }
       staffWeekContribution += contrib;
       qualitySum += qual;
-      // Cost: salary already paid in finance; project tracks budget
       p.budget += st.salary;
     }
 
-    // Feature creep penalty: more features than scope baseline slows progress
-    const baseline = SCOPE_FEATURE_COUNT[p.scope];
-    const creep = Math.max(0, p.features - baseline);
-    const creepPenalty = 1 / (1 + creep * 0.05);
+    // Required work scales with feature complexity (only kept/researched features count toward work).
+    const activeFeatures = p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id) && f.researched);
+    const totalComplexity = activeFeatures.reduce((a, f) => a + f.complexity, 0);
+    const baselineComplexity = Math.max(4, (SCOPE_FEATURE_COUNT[p.scope] ?? 6) * 1.5);
+    const complexityMultiplier = Math.max(0.6, totalComplexity / baselineComplexity);
 
-    const progressDelta = (staffWeekContribution / budgetWeeks) * creepPenalty;
+    // Apply ~3.5x speed boost vs old formula so progress is visible per week.
+    const progressDelta = (staffWeekContribution * 3.5) / (budgetWeeks * complexityMultiplier);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    // Accumulate stage quality (capped)
     p.stageQuality[p.stage] = clamp(
       p.stageQuality[p.stage] + (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6,
       0, 100,
     );
 
-    // Stage advance
+    // Advance research on in-progress features (production+ stages only)
+    if (p.stage === "production" || p.stage === "polish") {
+      for (const f of p.plannedFeatures) {
+        if (f.researched || p.cutFeatureIds.includes(f.id)) continue;
+        const inc = team.length / Math.max(1, f.researchWeeks);
+        f.researchProgress = clamp(f.researchProgress + inc, 0, 1);
+        if (f.researchProgress >= 1) {
+          f.researched = true;
+          log(s, "info", `${p.title}: feature “${f.name}” completed research.`);
+        }
+      }
+    }
+
     if (p.stageProgress >= 1) {
       const idx = PIPELINE.indexOf(p.stage);
       const next = PIPELINE[idx + 1];
       if (next === "launched") {
-        // Trigger launch in reviewSystem next tick
+        // Cut any unresearched features at launch (count as scope cuts)
+        for (const f of p.plannedFeatures) {
+          if (!f.researched && !p.cutFeatureIds.includes(f.id)) p.cutFeatureIds.push(f.id);
+        }
         p.stage = "launched";
         p.stageProgress = 0;
       } else if (next) {
@@ -259,8 +288,11 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     // Era fit
     const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
     score += ((eraBias[p.genre] ?? 1) - 1) * 10;
-    // Cut features penalty (slight hit per cut beyond 2)
-    score -= Math.max(0, p.cutFeatures - 2) * 1.5;
+    // Feature contributions: kept+researched features add quality, cut features penalize.
+    const kept = p.plannedFeatures.filter(f => f.researched && !p.cutFeatureIds.includes(f.id));
+    const featureQuality = kept.reduce((a, f) => a + f.qualityBonus, 0);
+    score += Math.min(25, featureQuality * 0.4);
+    score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
     // Identity fit bonus from owner studio
     if (p.ownerStudioId === s.player.id) {
       const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
@@ -355,11 +387,11 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
   for (const ai of s.aiStudios) {
     if (!ai.alive) continue;
     if (!ai.activeProjectId) {
-      // Maybe start a project
-      if (ctx.rng.chance(0.08)) {
+      // Higher start chance so rivals actually ship games regularly
+      if (ctx.rng.chance(0.25)) {
+        const scope: ScopeTier = ai.tier === "aaa" ? "large" : ai.tier === "aa" ? "medium" : (ctx.rng.chance(0.3) ? "medium" : "small");
         const proj = genProject(ctx.rng, s.week, {
-          ownerStudioId: ai.id, era: s.market.era, genre: ai.prefersGenre,
-          scope: ai.tier === "aaa" ? "large" : ai.tier === "aa" ? "medium" : "small",
+          ownerStudioId: ai.id, era: s.market.era, genre: ai.prefersGenre, scope,
         });
         s.projects.push(proj);
         ai.activeProjectId = proj.id;
@@ -368,10 +400,10 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
     }
     const proj = s.projects.find(p => p.id === ai.activeProjectId);
     if (!proj) { ai.activeProjectId = null; continue; }
-    // Auto-progress AI projects (simpler model)
-    const speed = ai.staffCount * (0.6 + ai.reputation / 200);
+    // Auto-progress AI projects ~3-4x faster than before so they actually launch.
+    const speed = Math.max(1.5, ai.staffCount * (0.6 + ai.reputation / 200));
     const need = STAGE_WORK_BUDGET[proj.scope]?.[proj.stage] ?? 10;
-    proj.stageProgress = clamp(proj.stageProgress + speed / (need * 4), 0, 1);
+    proj.stageProgress = clamp(proj.stageProgress + (speed * 1.2) / need, 0, 1);
     proj.stageQuality[proj.stage] = clamp(
       proj.stageQuality[proj.stage] + (40 + ai.reputation * 0.4) * 0.05, 0, 100,
     );

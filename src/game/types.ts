@@ -32,6 +32,31 @@ export interface Staff {
   assignedProjectId: string | null;
 }
 
+export interface ProjectFeature {
+  id: string;            // instance id, unique per project
+  catalogId: string;     // ref to FEATURE_CATALOG entry
+  name: string;
+  complexity: number;    // 1..5; adds to required staff-weeks
+  qualityBonus: number;  // 0..15; adds to review score if completed
+  researched: boolean;   // false while research in progress
+  researchProgress: number; // 0..1
+  researchWeeks: number; // total weeks needed
+  researchCost: number;  // cash already paid
+}
+
+export interface FeatureDef {
+  id: string;
+  name: string;
+  genres: Genre[] | "any";
+  minEra?: TechEra;
+  base: boolean;          // included by default for matching genre+scope
+  scopeMin?: ScopeTier;   // base inclusion threshold
+  complexity: number;
+  qualityBonus: number;
+  researchCost: number;
+  researchWeeks: number;
+}
+
 export type ProjectStage =
   | "concept" | "prototype" | "preprod" | "production"
   | "polish" | "cert" | "launched" | "postlaunch" | "cancelled";
@@ -59,8 +84,8 @@ export interface Project {
   stage: ProjectStage;
   stageProgress: number;       // 0..1 within current stage
   stageQuality: Record<ProjectStage, number>; // 0..100 contributed at each stage
-  features: number;            // planned features
-  cutFeatures: number;         // count of features cut (review hit, less burnout)
+  plannedFeatures: ProjectFeature[]; // base + researched features (each is real, not just a count)
+  cutFeatureIds: string[];     // ids cut after planning (review hit, less burnout)
   budget: number;              // total spent so far
   publisherId: string | null;
   marketingSpend: number;

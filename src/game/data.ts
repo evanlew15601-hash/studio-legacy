@@ -1,4 +1,4 @@
-import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline } from "./types";
+import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier } from "./types";
 
 export const FIRST_NAMES = [
   "Alex","Sam","Jordan","Riley","Casey","Morgan","Taylor","Jamie","Devon","Reese",
@@ -42,11 +42,11 @@ export const ORIGIN_PRESETS: Record<StudioOrigin, {
   contacts: number; // # publishers who'll consider you
   skillBias: Discipline;
 }> = {
-  "solo":             { label: "Solo Developer",       desc: "One person, a laptop, and a dream.",                 cash: 15000,   staffCount: 1, reputation: 5,  weeklyOverhead: 100,  energyMax: 6,  contacts: 0, skillBias: "design" },
-  "friends-startup":  { label: "Friends Startup",      desc: "Garage team united by passion, light on cash.",       cash: 40000,   staffCount: 3, reputation: 10, weeklyOverhead: 500,  energyMax: 7,  contacts: 1, skillBias: "prog"   },
-  "former-aaa":       { label: "Former AAA Devs",       desc: "Industry vets striking out on their own.",            cash: 120000,  staffCount: 5, reputation: 35, weeklyOverhead: 2200, energyMax: 8,  contacts: 3, skillBias: "art"    },
-  "publisher-funded": { label: "Publisher-Funded",      desc: "Backed by a publisher with a contract attached.",     cash: 250000,  staffCount: 8, reputation: 20, weeklyOverhead: 4000, energyMax: 8,  contacts: 2, skillBias: "prod"   },
-  "mod-team":         { label: "Mod Team Turned Pro",   desc: "A successful mod project goes professional.",         cash: 25000,   staffCount: 4, reputation: 25, weeklyOverhead: 600,  energyMax: 7,  contacts: 1, skillBias: "design" },
+  "solo":             { label: "Solo Developer",       desc: "One person, a laptop, and a dream.",                 cash: 15000,   staffCount: 1, reputation: 5,  weeklyOverhead: 50,   energyMax: 6,  contacts: 0, skillBias: "design" },
+  "friends-startup":  { label: "Friends Startup",      desc: "Garage team united by passion, light on cash.",       cash: 40000,   staffCount: 3, reputation: 10, weeklyOverhead: 150,  energyMax: 7,  contacts: 1, skillBias: "prog"   },
+  "former-aaa":       { label: "Former AAA Devs",       desc: "Industry vets striking out on their own.",            cash: 120000,  staffCount: 5, reputation: 35, weeklyOverhead: 400,  energyMax: 8,  contacts: 3, skillBias: "art"    },
+  "publisher-funded": { label: "Publisher-Funded",      desc: "Backed by a publisher with a contract attached.",     cash: 250000,  staffCount: 8, reputation: 20, weeklyOverhead: 600,  energyMax: 8,  contacts: 2, skillBias: "prod"   },
+  "mod-team":         { label: "Mod Team Turned Pro",   desc: "A successful mod project goes professional.",         cash: 25000,   staffCount: 4, reputation: 25, weeklyOverhead: 120,  energyMax: 7,  contacts: 1, skillBias: "design" },
 };
 
 export const PUBLISHER_NAMES = [
@@ -99,7 +99,84 @@ export const STAGE_WORK_BUDGET: Record<string, Record<string, number>> = {
   epic:   { concept: 10, prototype: 24, preprod: 36, production: 220, polish: 60, cert: 12 },
 };
 
-export const SCOPE_FEATURE_COUNT: Record<string, number> = { small: 6, medium: 12, large: 22, epic: 38 };
+export const SCOPE_FEATURE_COUNT: Record<string, number> = { small: 4, medium: 8, large: 14, epic: 22 };
+
+// ---------- Feature catalog ----------
+// Features have weight (drive how long the game takes) and quality bonus (drive review).
+// Base features are auto-included on project start (filtered by genre + scope tier).
+// Non-base features can be researched mid-development for cash + weeks.
+export const FEATURE_CATALOG: FeatureDef[] = [
+  // Universal core (small+)
+  { id: "core_loop",        name: "Core gameplay loop",   genres: "any", base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 6, researchCost: 0,     researchWeeks: 0  },
+  { id: "tutorial",         name: "Tutorial / onboarding",genres: "any", base: true,  scopeMin: "small",  complexity: 1, qualityBonus: 3, researchCost: 5000,  researchWeeks: 3  },
+  { id: "save_system",      name: "Save / checkpoint",    genres: "any", base: true,  scopeMin: "small",  complexity: 1, qualityBonus: 2, researchCost: 4000,  researchWeeks: 2  },
+  { id: "settings",         name: "Options & accessibility", genres: "any", base: true, scopeMin: "small", complexity: 1, qualityBonus: 2, researchCost: 4000, researchWeeks: 2 },
+  // Universal optional
+  { id: "cloud_save",       name: "Cloud save",           genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 3, researchCost: 12000, researchWeeks: 4 },
+  { id: "achievements",     name: "Achievements",         genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 2, researchCost: 8000,  researchWeeks: 3 },
+  { id: "controller",       name: "Full controller support", genres: "any", base: false, complexity: 1, qualityBonus: 2, researchCost: 6000,  researchWeeks: 3 },
+  { id: "modding",          name: "Mod tools",            genres: "any", base: false, complexity: 3, qualityBonus: 5, researchCost: 25000, researchWeeks: 8 },
+  { id: "localization",     name: "Localization (5 langs)", genres: "any", base: false, complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 6 },
+  // Universal medium+
+  { id: "sound_design",     name: "Original sound design",genres: "any", base: true,  scopeMin: "medium", complexity: 2, qualityBonus: 5, researchCost: 12000, researchWeeks: 4 },
+  { id: "voice_acting",     name: "Voice acting",         genres: "any", base: false, complexity: 3, qualityBonus: 6, researchCost: 35000, researchWeeks: 10 },
+  // Large+
+  { id: "cinematics",       name: "Cinematics",           genres: "any", base: true,  scopeMin: "large",  complexity: 3, qualityBonus: 6, researchCost: 40000, researchWeeks: 10 },
+  { id: "online_mp",        name: "Online multiplayer",   genres: ["shooter","sports","racing","live-service","strategy"], base: false, minEra: "hd-online", complexity: 4, qualityBonus: 8, researchCost: 60000, researchWeeks: 14 },
+
+  // RPG
+  { id: "rpg_dialogue",     name: "Branching dialogue",   genres: ["rpg","narrative"], base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 5, researchCost: 10000, researchWeeks: 4 },
+  { id: "rpg_inventory",    name: "Inventory & loot",     genres: ["rpg"],             base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 4, researchCost: 8000,  researchWeeks: 4 },
+  { id: "rpg_quests",       name: "Sidequest system",     genres: ["rpg"],             base: true,  scopeMin: "medium", complexity: 3, qualityBonus: 6, researchCost: 18000, researchWeeks: 6 },
+  { id: "rpg_companions",   name: "Companions",           genres: ["rpg"],             base: false, complexity: 3, qualityBonus: 7, researchCost: 28000, researchWeeks: 8 },
+  { id: "rpg_morality",     name: "Morality system",      genres: ["rpg","narrative"], base: false, complexity: 2, qualityBonus: 5, researchCost: 15000, researchWeeks: 5 },
+  // Shooter
+  { id: "shooter_gunplay",  name: "Gunplay & recoil",     genres: ["shooter"],         base: true,  scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 0, researchWeeks: 0 },
+  { id: "shooter_ai",       name: "Enemy AI",             genres: ["shooter","horror"],base: true,  scopeMin: "small", complexity: 3, qualityBonus: 5, researchCost: 14000, researchWeeks: 5 },
+  { id: "shooter_destr",    name: "Destruction physics",  genres: ["shooter"],         base: false, complexity: 4, qualityBonus: 7, researchCost: 35000, researchWeeks: 10 },
+  // Strategy / Sim
+  { id: "strat_economy",    name: "Economy simulation",   genres: ["strategy","sim"],  base: true,  scopeMin: "small", complexity: 3, qualityBonus: 6, researchCost: 12000, researchWeeks: 5 },
+  { id: "strat_diplomacy",  name: "Diplomacy",            genres: ["strategy"],        base: false, complexity: 3, qualityBonus: 6, researchCost: 20000, researchWeeks: 7 },
+  // Puzzle / Platformer
+  { id: "puzzle_levels",    name: "Handcrafted levels",   genres: ["puzzle","platformer"], base: true, scopeMin: "small", complexity: 2, qualityBonus: 5, researchCost: 6000, researchWeeks: 3 },
+  { id: "puzzle_editor",    name: "Level editor",         genres: ["puzzle","platformer"], base: false, complexity: 3, qualityBonus: 5, researchCost: 22000, researchWeeks: 8 },
+  // Narrative / Horror
+  { id: "narr_branching",   name: "Branching narrative",  genres: ["narrative","horror"], base: true, scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 12000, researchWeeks: 5 },
+  { id: "horror_atmosphere",name: "Atmospheric audio",    genres: ["horror"],          base: true,  scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 10000, researchWeeks: 4 },
+  // Racing / Sports
+  { id: "racing_handling",  name: "Vehicle handling",     genres: ["racing"],          base: true,  scopeMin: "small", complexity: 3, qualityBonus: 6, researchCost: 14000, researchWeeks: 5 },
+  { id: "sports_leagues",   name: "Season / league mode", genres: ["sports"],          base: true,  scopeMin: "small", complexity: 2, qualityBonus: 5, researchCost: 12000, researchWeeks: 4 },
+  // Live-service
+  { id: "ls_seasons",       name: "Seasonal content",     genres: ["live-service"],    base: true,  scopeMin: "medium", complexity: 4, qualityBonus: 7, researchCost: 30000, researchWeeks: 8 },
+  { id: "ls_battlepass",    name: "Battle pass",          genres: ["live-service"],    base: false, minEra: "live-service", complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 5 },
+];
+
+const SCOPE_RANK: Record<ScopeTier, number> = { small: 1, medium: 2, large: 3, epic: 4 };
+
+export function featureMatchesGenre(def: FeatureDef, genre: Genre): boolean {
+  return def.genres === "any" || def.genres.includes(genre);
+}
+
+export function featureAvailableInEra(def: FeatureDef, era: TechEra): boolean {
+  if (!def.minEra) return true;
+  const order = ["16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools"];
+  return order.indexOf(era) >= order.indexOf(def.minEra);
+}
+
+export function baseFeaturesFor(genre: Genre, scope: ScopeTier, era: TechEra): FeatureDef[] {
+  const rank = SCOPE_RANK[scope];
+  return FEATURE_CATALOG.filter(f =>
+    f.base && featureMatchesGenre(f, genre) && featureAvailableInEra(f, era) &&
+    SCOPE_RANK[f.scopeMin ?? "small"] <= rank,
+  );
+}
+
+export function researchableFeaturesFor(genre: Genre, era: TechEra, alreadyHave: string[]): FeatureDef[] {
+  return FEATURE_CATALOG.filter(f =>
+    !f.base && featureMatchesGenre(f, genre) && featureAvailableInEra(f, era) &&
+    !alreadyHave.includes(f.id),
+  );
+}
 
 export const IDENTITY_TAGS_FROM_PROJECT = (p: { genre: Genre; scope: string; reviewScore: number | null }): IdentityTag[] => {
   const out: IdentityTag[] = [];

@@ -15,7 +15,8 @@ interface Store {
   // commands
   startProject: typeof cmd.startProject;
   cancelProject: (id: string) => void;
-  cutFeatures: (id: string, n: number) => void;
+  cutFeature: (id: string, featureId: string) => void;
+  researchFeature: (id: string, catalogId: string) => void;
   assignStaff: (staffId: string, projectId: string | null) => void;
   hireStaff: (role?: any) => void;
   fireStaff: (staffId: string) => void;
@@ -69,7 +70,8 @@ export const useGame = create<Store>((set, get) => ({
   }) as any,
 
   cancelProject: (id) => set({ state: mutate(get().state, (s) => cmd.cancelProject(s, id)) }),
-  cutFeatures: (id, n) => set({ state: mutate(get().state, (s) => cmd.cutFeatures(s, id, n)) }),
+  cutFeature: (id, featureId) => set({ state: mutate(get().state, (s) => cmd.cutFeature(s, id, featureId)) }),
+  researchFeature: (id, catalogId) => set({ state: mutate(get().state, (s) => cmd.researchFeature(s, id, catalogId)) }),
   assignStaff: (staffId, projectId) => set({ state: mutate(get().state, (s) => cmd.assignStaff(s, staffId, projectId)) }),
   hireStaff: (role) => set({ state: mutate(get().state, (s) => { cmd.hireStaff(s, role); }) }),
   fireStaff: (id) => set({ state: mutate(get().state, (s) => cmd.fireStaff(s, id)) }),
