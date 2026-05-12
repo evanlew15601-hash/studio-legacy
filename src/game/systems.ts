@@ -183,35 +183,50 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
       for (const d of DISCIPLINES) {
         const w = stageWeights[d] ?? 0;
         if (!w) continue;
-        contrib += w * (st.skills[d] / 80) * eff;
+        contrib += w * (st.skills[d] / 60) * eff;
         qual += w * (st.skills[d] * 0.6 + st.traits.creativity * 0.4);
       }
       staffWeekContribution += contrib;
       qualitySum += qual;
-      // Cost: salary already paid in finance; project tracks budget
       p.budget += st.salary;
     }
 
-    // Feature creep penalty: more features than scope baseline slows progress
-    const baseline = SCOPE_FEATURE_COUNT[p.scope];
-    const creep = Math.max(0, p.features - baseline);
-    const creepPenalty = 1 / (1 + creep * 0.05);
+    // Required work scales with feature complexity (only kept/researched features count toward work).
+    const activeFeatures = p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id) && f.researched);
+    const totalComplexity = activeFeatures.reduce((a, f) => a + f.complexity, 0);
+    const baselineComplexity = Math.max(4, (SCOPE_FEATURE_COUNT[p.scope] ?? 6) * 1.5);
+    const complexityMultiplier = Math.max(0.6, totalComplexity / baselineComplexity);
 
-    const progressDelta = (staffWeekContribution / budgetWeeks) * creepPenalty;
+    // Apply ~3.5x speed boost vs old formula so progress is visible per week.
+    const progressDelta = (staffWeekContribution * 3.5) / (budgetWeeks * complexityMultiplier);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    // Accumulate stage quality (capped)
     p.stageQuality[p.stage] = clamp(
       p.stageQuality[p.stage] + (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6,
       0, 100,
     );
 
-    // Stage advance
+    // Advance research on in-progress features (production+ stages only)
+    if (p.stage === "production" || p.stage === "polish") {
+      for (const f of p.plannedFeatures) {
+        if (f.researched || p.cutFeatureIds.includes(f.id)) continue;
+        const inc = team.length / Math.max(1, f.researchWeeks);
+        f.researchProgress = clamp(f.researchProgress + inc, 0, 1);
+        if (f.researchProgress >= 1) {
+          f.researched = true;
+          log(s, "info", `${p.title}: feature “${f.name}” completed research.`);
+        }
+      }
+    }
+
     if (p.stageProgress >= 1) {
       const idx = PIPELINE.indexOf(p.stage);
       const next = PIPELINE[idx + 1];
       if (next === "launched") {
-        // Trigger launch in reviewSystem next tick
+        // Cut any unresearched features at launch (count as scope cuts)
+        for (const f of p.plannedFeatures) {
+          if (!f.researched && !p.cutFeatureIds.includes(f.id)) p.cutFeatureIds.push(f.id);
+        }
         p.stage = "launched";
         p.stageProgress = 0;
       } else if (next) {
