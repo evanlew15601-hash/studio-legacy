@@ -39,7 +39,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
   }));
 
   const state: GameState = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     seed,
     rngState: 0,
     week: 0,
