@@ -341,45 +341,84 @@ function FeaturesDialog({ projectId }: { projectId: string }) {
 
 function NewProjectDialog() {
   const startProject = useGame((s) => s.startProject);
-  const energy = useGame((s) => s.state?.player.energy ?? 0);
+  const state = useGame((s) => s.state);
+  const energy = state?.player.energy ?? 0;
+  const cash = state?.player.cash ?? 0;
+  const era = (state?.market.era ?? "16bit") as any;
   const [open, setOpen] = useState(false);
   const [genre, setGenre] = useState<Genre>("rpg");
   const [scope, setScope] = useState<ScopeTier>("small");
-  const [features, setFeatures] = useState(8);
+  const [extras, setExtras] = useState<Set<string>>(new Set());
+
+  const baseDefs = baseFeaturesFor(genre, scope, era);
+  const extraDefs = researchableFeaturesFor(genre, era, baseDefs.map(d => d.id));
+  const upfrontTotal = Array.from(extras).reduce((a, id) => {
+    const d = FEATURE_CATALOG.find(f => f.id === id); return a + Math.round((d?.researchCost ?? 0) * 0.5);
+  }, 0);
+
+  function toggle(id: string) {
+    const n = new Set(extras);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setExtras(n);
+  }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setExtras(new Set()); }}>
       <DialogTrigger asChild>
         <Button disabled={energy < 2}>+ New Project (2 energy)</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Start a new project</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div>
-            <Label>Genre</Label>
-            <Select value={genre} onValueChange={(v) => setGenre(v as Genre)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{GENRES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
-            </Select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Genre</Label>
+              <Select value={genre} onValueChange={(v) => { setGenre(v as Genre); setExtras(new Set()); }}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{GENRES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Scope</Label>
+              <Select value={scope} onValueChange={(v) => { setScope(v as ScopeTier); setExtras(new Set()); }}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(["small","medium","large","epic"] as ScopeTier[]).map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div>
-            <Label>Scope</Label>
-            <Select value={scope} onValueChange={(v) => setScope(v as ScopeTier)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {(["small","medium","large","epic"] as ScopeTier[]).map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs uppercase text-muted-foreground">Base features (auto-included)</Label>
+            <ul className="text-xs mt-1 space-y-0.5 border border-border rounded p-2 max-h-32 overflow-auto">
+              {baseDefs.map(d => (
+                <li key={d.id}><strong>{d.name}</strong> <span className="text-muted-foreground">cx{d.complexity} · +{d.qualityBonus}q</span></li>
+              ))}
+            </ul>
           </div>
           <div>
-            <Label>Planned features</Label>
-            <Input type="number" min={1} max={100} value={features} onChange={(e) => setFeatures(parseInt(e.target.value || "1",10))} />
-            <p className="text-xs text-muted-foreground mt-1">More features → richer game, but feature creep slows production.</p>
+            <Label className="text-xs uppercase text-muted-foreground">Optional features (50% off if committed upfront)</Label>
+            <ul className="text-xs mt-1 space-y-0.5 border border-border rounded p-2 max-h-40 overflow-auto">
+              {extraDefs.map(d => {
+                const upfront = Math.round(d.researchCost * 0.5);
+                return (
+                  <li key={d.id} className="flex items-center gap-2 py-0.5">
+                    <Checkbox id={`f_${d.id}`} checked={extras.has(d.id)} onCheckedChange={() => toggle(d.id)} />
+                    <label htmlFor={`f_${d.id}`} className="flex-1 cursor-pointer">
+                      <strong>{d.name}</strong>
+                      <span className="text-muted-foreground ml-2">cx{d.complexity} · +{d.qualityBonus}q · ${upfront.toLocaleString()}</span>
+                    </label>
+                  </li>
+                );
+              })}
+              {extraDefs.length === 0 && <li className="text-muted-foreground">None available for this genre/era.</li>}
+            </ul>
+            <p className="text-xs text-muted-foreground mt-1">Upfront cost: ${upfrontTotal.toLocaleString()} (cash ${Math.round(cash).toLocaleString()})</p>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button onClick={() => { startProject(null as any, { genre, scope, features }); setOpen(false); }}>Start</Button>
+          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); }}>Start</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
