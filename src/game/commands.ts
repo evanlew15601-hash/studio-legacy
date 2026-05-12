@@ -94,12 +94,27 @@ export function createNewGame(opts: NewGameOptions): GameState {
   return state;
 }
 
-export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; features?: number }): Project | null {
+export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[] }): Project | null {
   if (s.player.energy < 2) return null;
   const rng = makeRngCtx(s.seed, s.rngState + Math.floor(Math.random() * 1000));
   const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope });
   if (opts.title) proj.title = opts.title;
-  if (opts.features) proj.features = Math.max(1, opts.features);
+  // Add any extra features the player chose to commit to upfront (treated as researched, paid at half rate).
+  if (opts.extraFeatureIds?.length) {
+    for (const cid of opts.extraFeatureIds) {
+      const def = FEATURE_CATALOG.find(f => f.id === cid);
+      if (!def) continue;
+      const upfrontCost = Math.round(def.researchCost * 0.5);
+      if (s.player.cash < upfrontCost) continue;
+      s.player.cash -= upfrontCost;
+      proj.plannedFeatures.push({
+        id: uid("feat"), catalogId: def.id, name: def.name,
+        complexity: def.complexity, qualityBonus: def.qualityBonus,
+        researched: true, researchProgress: 1,
+        researchWeeks: def.researchWeeks, researchCost: upfrontCost,
+      });
+    }
+  }
   s.projects.push(proj);
   s.player.energy -= 2;
   s.log.unshift({ week: s.week, kind: "info", text: `New project started: ${proj.title} (${opts.genre}, ${opts.scope}).` });
@@ -114,13 +129,29 @@ export function cancelProject(s: GameState, projectId: string) {
   s.log.unshift({ week: s.week, kind: "info", text: `Project cancelled: ${p.title}.` });
 }
 
-export function cutFeatures(s: GameState, projectId: string, count: number) {
+export function cutFeature(s: GameState, projectId: string, featureId: string) {
   const p = s.projects.find(x => x.id === projectId); if (!p) return;
-  const c = clamp(count, 0, p.features);
-  p.features -= c;
-  p.cutFeatures += c;
-  for (const st of s.staff) if (st.assignedProjectId === projectId) st.burnout = clamp(st.burnout - 2 * c, 0, 100);
-  s.log.unshift({ week: s.week, kind: "info", text: `Cut ${c} features from ${p.title}.` });
+  const f = p.plannedFeatures.find(x => x.id === featureId); if (!f) return;
+  if (p.cutFeatureIds.includes(featureId)) return;
+  p.cutFeatureIds.push(featureId);
+  for (const st of s.staff) if (st.assignedProjectId === projectId) st.burnout = clamp(st.burnout - 3, 0, 100);
+  s.log.unshift({ week: s.week, kind: "info", text: `Cut feature “${f.name}” from ${p.title}.` });
+}
+
+export function researchFeature(s: GameState, projectId: string, catalogId: string) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") return;
+  const def = FEATURE_CATALOG.find(f => f.id === catalogId); if (!def) return;
+  if (p.plannedFeatures.some(f => f.catalogId === catalogId)) return;
+  if (s.player.cash < def.researchCost) return;
+  s.player.cash -= def.researchCost;
+  p.plannedFeatures.push({
+    id: uid("feat"), catalogId: def.id, name: def.name,
+    complexity: def.complexity, qualityBonus: def.qualityBonus,
+    researched: false, researchProgress: 0,
+    researchWeeks: def.researchWeeks, researchCost: def.researchCost,
+  });
+  s.log.unshift({ week: s.week, kind: "info", text: `Began researching “${def.name}” for ${p.title} ($${def.researchCost.toLocaleString()}).` });
 }
 
 export function assignStaff(s: GameState, staffId: string, projectId: string | null) {
