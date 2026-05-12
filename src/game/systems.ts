@@ -10,8 +10,9 @@ import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
   FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
-  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES,
+  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG,
 } from "./data";
+import type { ProjectFeature } from "./types";
 
 export interface SysCtx { rng: RngCtx; }
 
