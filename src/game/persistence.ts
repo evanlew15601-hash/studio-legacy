@@ -2,11 +2,32 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 1;
+export const CURRENT_SCHEMA = 2;
 
 type Migration = (s: any) => any;
 const MIGRATIONS: Record<number, Migration> = {
-  // Future: 1: (s) => ({ ...s, schemaVersion: 2, ... })
+  // v1 -> v2: features:number + cutFeatures:number → plannedFeatures[] + cutFeatureIds[]
+  1: (s: any) => {
+    for (const p of s.projects ?? []) {
+      if (Array.isArray(p.plannedFeatures)) continue;
+      const n = Math.max(1, Number(p.features ?? 4));
+      p.plannedFeatures = Array.from({ length: n }, (_, i) => ({
+        id: `feat_legacy_${p.id}_${i}`,
+        catalogId: "core_loop",
+        name: `Legacy feature ${i + 1}`,
+        complexity: 2,
+        qualityBonus: 4,
+        researched: true,
+        researchProgress: 1,
+        researchWeeks: 0,
+        researchCost: 0,
+      }));
+      p.cutFeatureIds = [];
+      delete p.features; delete p.cutFeatures;
+    }
+    s.schemaVersion = 2;
+    return s;
+  },
 };
 
 export function migrate(state: any): GameState {
