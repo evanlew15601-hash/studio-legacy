@@ -387,11 +387,11 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
   for (const ai of s.aiStudios) {
     if (!ai.alive) continue;
     if (!ai.activeProjectId) {
-      // Maybe start a project
-      if (ctx.rng.chance(0.08)) {
+      // Higher start chance so rivals actually ship games regularly
+      if (ctx.rng.chance(0.25)) {
+        const scope: ScopeTier = ai.tier === "aaa" ? "large" : ai.tier === "aa" ? "medium" : (ctx.rng.chance(0.3) ? "medium" : "small");
         const proj = genProject(ctx.rng, s.week, {
-          ownerStudioId: ai.id, era: s.market.era, genre: ai.prefersGenre,
-          scope: ai.tier === "aaa" ? "large" : ai.tier === "aa" ? "medium" : "small",
+          ownerStudioId: ai.id, era: s.market.era, genre: ai.prefersGenre, scope,
         });
         s.projects.push(proj);
         ai.activeProjectId = proj.id;
@@ -400,10 +400,10 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
     }
     const proj = s.projects.find(p => p.id === ai.activeProjectId);
     if (!proj) { ai.activeProjectId = null; continue; }
-    // Auto-progress AI projects (simpler model)
-    const speed = ai.staffCount * (0.6 + ai.reputation / 200);
+    // Auto-progress AI projects ~3-4x faster than before so they actually launch.
+    const speed = Math.max(1.5, ai.staffCount * (0.6 + ai.reputation / 200));
     const need = STAGE_WORK_BUDGET[proj.scope]?.[proj.stage] ?? 10;
-    proj.stageProgress = clamp(proj.stageProgress + speed / (need * 4), 0, 1);
+    proj.stageProgress = clamp(proj.stageProgress + (speed * 1.2) / need, 0, 1);
     proj.stageQuality[proj.stage] = clamp(
       proj.stageQuality[proj.stage] + (40 + ai.reputation * 0.4) * 0.05, 0, 100,
     );
