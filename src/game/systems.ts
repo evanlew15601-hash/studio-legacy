@@ -64,18 +64,31 @@ export function genProject(rng: RngCtx, week: number, opts: {
   ownerStudioId: string; era: string; genre?: Genre; scope?: ScopeTier; publisherId?: string | null;
 }): Project {
   const scope = opts.scope ?? rng.pick(["small","medium","large"] as ScopeTier[]);
+  const genre = opts.genre ?? rng.pick(GENRES);
   const stageQuality = Object.fromEntries(PIPELINE.map(s => [s, 0])) as Record<ProjectStage, number>;
+  const baseDefs = baseFeaturesFor(genre, scope, opts.era as any);
+  const plannedFeatures: ProjectFeature[] = baseDefs.map(d => ({
+    id: uid("feat"),
+    catalogId: d.id,
+    name: d.name,
+    complexity: d.complexity,
+    qualityBonus: d.qualityBonus,
+    researched: true,
+    researchProgress: 1,
+    researchWeeks: 0,
+    researchCost: 0,
+  }));
   return {
     id: uid("proj"),
     title: genGameTitle(rng),
-    genre: opts.genre ?? rng.pick(GENRES),
+    genre,
     scope,
     startedWeek: week,
     stage: "concept",
     stageProgress: 0,
     stageQuality,
-    features: SCOPE_FEATURE_COUNT[scope],
-    cutFeatures: 0,
+    plannedFeatures,
+    cutFeatureIds: [],
     budget: 0,
     publisherId: opts.publisherId ?? null,
     marketingSpend: 0,
