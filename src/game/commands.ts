@@ -2,7 +2,7 @@
 
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG } from "./data";
 import { genStaff, genProject } from "./systems";
 
 export interface NewGameOptions {
