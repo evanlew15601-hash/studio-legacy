@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadSave } from "@/game/persistence";
 import { GENRES, type Genre, type ScopeTier, type StaffRole } from "@/game/types";
+import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor } from "@/game/data";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export const Route = createFileRoute("/")({
   component: Index,
