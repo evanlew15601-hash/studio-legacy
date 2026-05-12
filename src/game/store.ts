@@ -15,7 +15,8 @@ interface Store {
   // commands
   startProject: typeof cmd.startProject;
   cancelProject: (id: string) => void;
-  cutFeatures: (id: string, n: number) => void;
+  cutFeature: (id: string, featureId: string) => void;
+  researchFeature: (id: string, catalogId: string) => void;
   assignStaff: (staffId: string, projectId: string | null) => void;
   hireStaff: (role?: any) => void;
   fireStaff: (staffId: string) => void;
