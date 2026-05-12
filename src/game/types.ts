@@ -59,8 +59,8 @@ export interface Project {
   stage: ProjectStage;
   stageProgress: number;       // 0..1 within current stage
   stageQuality: Record<ProjectStage, number>; // 0..100 contributed at each stage
-  features: number;            // planned features
-  cutFeatures: number;         // count of features cut (review hit, less burnout)
+  plannedFeatures: ProjectFeature[]; // base + researched features (each is real, not just a count)
+  cutFeatureIds: string[];     // ids cut after planning (review hit, less burnout)
   budget: number;              // total spent so far
   publisherId: string | null;
   marketingSpend: number;
