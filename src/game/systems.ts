@@ -288,8 +288,11 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     // Era fit
     const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
     score += ((eraBias[p.genre] ?? 1) - 1) * 10;
-    // Cut features penalty (slight hit per cut beyond 2)
-    score -= Math.max(0, p.cutFeatures - 2) * 1.5;
+    // Feature contributions: kept+researched features add quality, cut features penalize.
+    const kept = p.plannedFeatures.filter(f => f.researched && !p.cutFeatureIds.includes(f.id));
+    const featureQuality = kept.reduce((a, f) => a + f.qualityBonus, 0);
+    score += Math.min(25, featureQuality * 0.4);
+    score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
     // Identity fit bonus from owner studio
     if (p.ownerStudioId === s.player.id) {
       const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
