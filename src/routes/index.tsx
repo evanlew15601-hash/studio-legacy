@@ -314,7 +314,7 @@ function ProjectsTab() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
-                  <Card className="p-3">
+                  <div className="rounded-md border border-border p-3">
                     <div className="text-[11px] uppercase text-muted-foreground">This week</div>
                     {report ? (
                       <div className="mt-2 space-y-1 text-sm">
@@ -325,9 +325,9 @@ function ProjectsTab() {
                         {report.blockedReason && <div className="text-xs text-destructive pt-1">{report.blockedReason}</div>}
                       </div>
                     ) : <p className="mt-2 text-sm text-muted-foreground">Advance at least one week to see telemetry.</p>}
-                  </Card>
+                  </div>
 
-                  <Card className="p-3">
+                  <div className="rounded-md border border-border p-3">
                     <div className="text-[11px] uppercase text-muted-foreground">Feature load</div>
                     <div className="mt-2 space-y-1 text-sm">
                       <div className="flex justify-between"><span className="text-muted-foreground">Planned</span><span>{kept.length}</span></div>
@@ -336,9 +336,9 @@ function ProjectsTab() {
                       <div className="flex justify-between"><span className="text-muted-foreground">Complexity load</span><span>{report?.complexityLoad ?? kept.reduce((sum, feature) => sum + feature.complexity, 0)}</span></div>
                       <div className="flex justify-between"><span className="text-muted-foreground">Complexity multiplier</span><span>{report?.complexityMultiplier ?? "—"}</span></div>
                     </div>
-                  </Card>
+                  </div>
 
-                  <Card className="p-3">
+                  <div className="rounded-md border border-border p-3">
                     <div className="text-[11px] uppercase text-muted-foreground">Research + quality</div>
                     {report ? (
                       <div className="mt-2 space-y-1 text-sm">
@@ -350,9 +350,9 @@ function ProjectsTab() {
                         )}
                       </div>
                     ) : <p className="mt-2 text-sm text-muted-foreground">No weekly report yet.</p>}
-                  </Card>
+                  </div>
 
-                  <Card className="p-3">
+                  <div className="rounded-md border border-border p-3">
                     <div className="text-[11px] uppercase text-muted-foreground">Release state</div>
                     <div className="mt-2 space-y-1 text-sm">
                       <div className="flex justify-between"><span className="text-muted-foreground">Review</span><span>{p.reviewScore ?? "—"}</span></div>
@@ -360,7 +360,7 @@ function ProjectsTab() {
                       <div className="flex justify-between"><span className="text-muted-foreground">Weeks since launch</span><span>{p.weeksSinceLaunch}</span></div>
                       <div className="flex justify-between"><span className="text-muted-foreground">Market spend</span><span>${p.marketingSpend.toLocaleString()}</span></div>
                     </div>
-                  </Card>
+                  </div>
                 </div>
 
                 <Accordion type="single" collapsible>
