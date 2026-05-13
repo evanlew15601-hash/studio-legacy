@@ -258,10 +258,11 @@ export function staffSystem(s: GameState, ctx: SysCtx) {
 export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.ownerStudioId !== s.player.id) continue;
-    if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") {
+    if (p.stage === "cancelled") {
       reportBlockedProject(s, p, "Project is no longer in active development.", 0);
       continue;
     }
+    if (p.stage === "launched" || p.stage === "postlaunch") continue;
     const team = s.staff.filter(st => st.assignedProjectId === p.id);
     if (team.length === 0) {
       reportBlockedProject(s, p, "No staff assigned to this project.", 0);
