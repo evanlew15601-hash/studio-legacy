@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 2;
+export const CURRENT_SCHEMA = 3;
 
 type Migration = (s: any) => any;
 const MIGRATIONS: Record<number, Migration> = {
@@ -26,6 +26,14 @@ const MIGRATIONS: Record<number, Migration> = {
       delete p.features; delete p.cutFeatures;
     }
     s.schemaVersion = 2;
+    return s;
+  },
+  2: (s: any) => {
+    for (const p of s.projects ?? []) {
+      p.lastWeekReport ??= null;
+      p.weeklyReports ??= [];
+    }
+    s.schemaVersion = 3;
     return s;
   },
 };

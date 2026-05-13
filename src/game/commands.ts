@@ -96,7 +96,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
 export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[] }): Project | null {
   if (s.player.energy < 2) return null;
-  const rng = makeRngCtx(s.seed, s.rngState + Math.floor(Math.random() * 1000));
+  const rng = makeRngCtx(s.seed, s.rngState + s.projects.length + 1);
   const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope });
   if (opts.title) proj.title = opts.title;
   // Add any extra features the player chose to commit to upfront (treated as researched, paid at half rate).
@@ -116,8 +116,16 @@ export function startProject(s: GameState, opts: { title?: string; genre: Genre;
     }
   }
   s.projects.push(proj);
+  const idleStaff = s.staff.filter((staff) => !staff.assignedProjectId)
+    .sort((a, b) => {
+      const aPower = Object.values(a.skills).reduce((sum, value) => sum + value, 0) + a.traits.efficiency + a.traits.workEthic;
+      const bPower = Object.values(b.skills).reduce((sum, value) => sum + value, 0) + b.traits.efficiency + b.traits.workEthic;
+      return bPower - aPower;
+    });
+  const autoAssignCount = Math.min(idleStaff.length, opts.scope === "small" ? 2 : opts.scope === "medium" ? 4 : opts.scope === "large" ? 6 : 8);
+  for (const staff of idleStaff.slice(0, autoAssignCount)) staff.assignedProjectId = proj.id;
   s.player.energy -= 2;
-  s.log.unshift({ week: s.week, kind: "info", text: `New project started: ${proj.title} (${opts.genre}, ${opts.scope}).` });
+  s.log.unshift({ week: s.week, kind: "info", text: `New project started: ${proj.title} (${opts.genre}, ${opts.scope})${autoAssignCount ? ` — auto-assigned ${autoAssignCount} staff.` : "."}` });
   return proj;
 }
 
@@ -161,7 +169,7 @@ export function assignStaff(s: GameState, staffId: string, projectId: string | n
 
 export function hireStaff(s: GameState, role: StaffRole = "junior") {
   if (s.player.energy < 1) return null;
-  const rng = makeRngCtx(s.seed, s.rngState + Math.floor(Math.random() * 1000));
+  const rng = makeRngCtx(s.seed, s.rngState + s.staff.length + 1);
   const st = genStaff(rng, s.week, role);
   // Hiring fee ~ 4 weeks salary
   s.player.cash -= st.salary * 4;
@@ -182,6 +190,7 @@ export function fireStaff(s: GameState, staffId: string) {
 
 export function spendOnMarketing(s: GameState, projectId: string, amount: number) {
   const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "cancelled") return;
   if (s.player.cash < amount) return;
   p.marketingSpend += amount;
   s.player.cash -= amount;
