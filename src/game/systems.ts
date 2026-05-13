@@ -258,9 +258,15 @@ export function staffSystem(s: GameState, ctx: SysCtx) {
 export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.ownerStudioId !== s.player.id) continue;
-    if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") continue;
+    if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") {
+      reportBlockedProject(s, p, "Project is no longer in active development.", 0);
+      continue;
+    }
     const team = s.staff.filter(st => st.assignedProjectId === p.id);
-    if (team.length === 0) continue;
+    if (team.length === 0) {
+      reportBlockedProject(s, p, "No staff assigned to this project.", 0);
+      continue;
+    }
 
     const stageWeights = STAGE_DISCIPLINE_WEIGHT[p.stage] ?? {};
     const budgetWeeks = (STAGE_WORK_BUDGET[p.scope]?.[p.stage] ?? 8);
@@ -284,32 +290,53 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     }
 
     // Required work scales with feature complexity (only kept/researched features count toward work).
-    const activeFeatures = p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id) && f.researched);
-    const totalComplexity = activeFeatures.reduce((a, f) => a + f.complexity, 0);
-    const baselineComplexity = Math.max(4, (SCOPE_FEATURE_COUNT[p.scope] ?? 6) * 1.5);
-    const complexityMultiplier = Math.max(0.6, totalComplexity / baselineComplexity);
+    const { keptFeatures, researchedFeatures, pendingResearchFeatures, complexityLoad, complexityMultiplier } = projectFeatureStats(p);
 
     // Apply ~3.5x speed boost vs old formula so progress is visible per week.
     const progressDelta = (staffWeekContribution * 3.5) / (budgetWeeks * complexityMultiplier);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    p.stageQuality[p.stage] = clamp(
-      p.stageQuality[p.stage] + (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6,
-      0, 100,
-    );
+    const qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6;
+    p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
 
     // Advance research on in-progress features (production+ stages only)
+    let researchProgressDelta = 0;
+    const researchCompleted: string[] = [];
     if (p.stage === "production" || p.stage === "polish") {
       for (const f of p.plannedFeatures) {
         if (f.researched || p.cutFeatureIds.includes(f.id)) continue;
         const inc = team.length / Math.max(1, f.researchWeeks);
+        researchProgressDelta += inc;
         f.researchProgress = clamp(f.researchProgress + inc, 0, 1);
         if (f.researchProgress >= 1) {
           f.researched = true;
+          researchCompleted.push(f.name);
           log(s, "info", `${p.title}: feature “${f.name}” completed research.`);
         }
       }
     }
+
+    pushWeekReport(p, {
+      week: s.week,
+      stage: p.stage,
+      teamSize: team.length,
+      blockedReason: null,
+      staffContribution: Number(staffWeekContribution.toFixed(2)),
+      workTarget: budgetWeeks,
+      complexityLoad,
+      complexityMultiplier: Number(complexityMultiplier.toFixed(2)),
+      progressDelta: Number(progressDelta.toFixed(3)),
+      stageProgressAfter: Number(p.stageProgress.toFixed(3)),
+      stageQualityGain: Number(qualityDelta.toFixed(2)),
+      stageQualityAfter: Number(p.stageQuality[p.stage].toFixed(2)),
+      activeFeatures: keptFeatures.length,
+      researchedFeatures: researchedFeatures.length,
+      pendingResearchFeatures: pendingResearchFeatures.length,
+      researchProgressDelta: Number(researchProgressDelta.toFixed(3)),
+      researchCompleted,
+      projectedReview: projectedReviewScore(s, p),
+      marketingSpend: p.marketingSpend,
+    });
 
     if (p.stageProgress >= 1) {
       const idx = PIPELINE.indexOf(p.stage);
