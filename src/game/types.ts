@@ -44,6 +44,28 @@ export interface ProjectFeature {
   researchCost: number;  // cash already paid
 }
 
+export interface ProjectWeekReport {
+  week: number;
+  stage: ProjectStage;
+  teamSize: number;
+  blockedReason: string | null;
+  staffContribution: number;
+  workTarget: number;
+  complexityLoad: number;
+  complexityMultiplier: number;
+  progressDelta: number;
+  stageProgressAfter: number;
+  stageQualityGain: number;
+  stageQualityAfter: number;
+  activeFeatures: number;
+  researchedFeatures: number;
+  pendingResearchFeatures: number;
+  researchProgressDelta: number;
+  researchCompleted: string[];
+  projectedReview: number | null;
+  marketingSpend: number;
+}
+
 export interface FeatureDef {
   id: string;
   name: string;
@@ -95,6 +117,8 @@ export interface Project {
   identityTags: IdentityTag[]; // tags this project earned
   era: string;                 // tech era when started
   ownerStudioId: string;       // playerStudio or AI id
+  lastWeekReport: ProjectWeekReport | null;
+  weeklyReports: ProjectWeekReport[];
 }
 
 export type IdentityTag =
