@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -21,6 +22,26 @@ import { downloadSave } from "@/game/persistence";
 import { GENRES, type Genre, type ScopeTier, type StaffRole } from "@/game/types";
 import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor } from "@/game/data";
 import { Checkbox } from "@/components/ui/checkbox";
+
+const STAGE_LABELS: Record<string, string> = {
+  concept: "Concept",
+  prototype: "Prototype",
+  preprod: "Pre-production",
+  production: "Production",
+  polish: "Polish",
+  cert: "Certification",
+  launched: "Launched",
+  postlaunch: "Post-launch",
+  cancelled: "Cancelled",
+};
+
+function formatDelta(value: number) {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+}
+
+function formatStageProgress(value: number) {
+  return `${Math.round(value * 100)}%`;
+}
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -217,67 +238,177 @@ function ProjectsTab() {
   const spendOnMarketing = useGame((s) => s.spendOnMarketing);
 
   const mine = state.projects.filter(p => p.ownerStudioId === state.player.id);
+  const totalTeam = state.staff.filter((staff) => staff.assignedProjectId).length;
 
   return (
     <div className="mt-3 space-y-3">
       <div className="flex justify-between items-center">
-        <p className="text-sm text-muted-foreground">{mine.length} project(s)</p>
+        <p className="text-sm text-muted-foreground">{mine.length} project(s) · {totalTeam}/{state.staff.length} staff assigned</p>
         <NewProjectDialog />
       </div>
-      <Card>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Genre</TableHead>
-              <TableHead>Scope</TableHead>
-              <TableHead>Stage</TableHead>
-              <TableHead>Progress</TableHead>
-              <TableHead>Features</TableHead>
-              <TableHead>Team</TableHead>
-              <TableHead>Score</TableHead>
-              <TableHead>Sales</TableHead>
-              <TableHead></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {mine.map(p => {
-              const team = state.staff.filter(s => s.assignedProjectId === p.id).length;
-              const kept = p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id));
-              const done = kept.filter(f => f.researched).length;
-              return (
-                <TableRow key={p.id}>
-                  <TableCell className="font-medium">{p.title}</TableCell>
-                  <TableCell><Badge variant="outline">{p.genre}</Badge></TableCell>
-                  <TableCell>{p.scope}</TableCell>
-                  <TableCell><Badge variant="secondary">{p.stage}</Badge></TableCell>
-                  <TableCell className="w-32">
-                    <Progress value={p.stageProgress * 100} />
-                  </TableCell>
-                  <TableCell className="text-xs">{done}/{kept.length}</TableCell>
-                  <TableCell>{team}</TableCell>
-                  <TableCell>{p.reviewScore ?? "—"}</TableCell>
-                  <TableCell>{p.unitsSold ? p.unitsSold.toLocaleString() : "—"}</TableCell>
-                  <TableCell className="text-right">
-                    {p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled" && (
-                      <div className="flex gap-1 justify-end">
-                        <FeaturesDialog projectId={p.id} />
-                        <Button size="sm" variant="outline" onClick={() => { const a = parseInt(prompt("Marketing $","20000")||"0",10); if (a>0) spendOnMarketing(p.id, a); }}>
-                          Market
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => { if (confirm("Cancel "+p.title+"?")) cancelProject(p.id); }}>Cancel</Button>
+      {mine.length === 0 ? (
+        <Card className="p-8 text-center text-sm text-muted-foreground">No projects yet — start one.</Card>
+      ) : (
+        <div className="space-y-3">
+          {mine.map((p) => {
+            const team = state.staff.filter((s) => s.assignedProjectId === p.id);
+            const kept = p.plannedFeatures.filter((f) => !p.cutFeatureIds.includes(f.id));
+            const researched = kept.filter((f) => f.researched);
+            const pending = kept.filter((f) => !f.researched);
+            const report = p.lastWeekReport;
+            const canManageFeatures = p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled";
+            const canCancel = canManageFeatures;
+            const canMarket = p.stage !== "cancelled";
+
+            return (
+              <Card key={p.id} className="p-4 space-y-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="space-y-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold">{p.title}</h3>
+                      <Badge variant="outline">{p.genre}</Badge>
+                      <Badge variant="outline">{p.scope}</Badge>
+                      <Badge variant="secondary">{STAGE_LABELS[p.stage] ?? p.stage}</Badge>
+                      {p.publisherId && <Badge variant="secondary">Publisher-backed</Badge>}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>Stage progress</span>
+                        <span>{formatStageProgress(p.stageProgress)}</span>
+                      </div>
+                      <Progress value={p.stageProgress * 100} className="h-2.5" />
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span>{team.length} staff assigned</span>
+                      <span>{researched.length}/{kept.length} features ready</span>
+                      <span>Marketing ${p.marketingSpend.toLocaleString()}</span>
+                      <span>Budget ${Math.round(p.budget).toLocaleString()}</span>
+                      <span>Projected review {report?.projectedReview ?? p.reviewScore ?? "—"}</span>
+                      <span>Sales {p.unitsSold.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 lg:justify-end">
+                    {canManageFeatures && <FeaturesDialog projectId={p.id} />}
+                    {canMarket && (
+                      <div className="flex flex-wrap gap-1">
+                        {[5000, 20000, 50000].map((amount) => (
+                          <Button
+                            key={amount}
+                            size="sm"
+                            variant="outline"
+                            disabled={state.player.cash < amount}
+                            onClick={() => spendOnMarketing(p.id, amount)}
+                          >
+                            Market ${Math.round(amount / 1000)}k
+                          </Button>
+                        ))}
                       </div>
                     )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {mine.length === 0 && (
-              <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-8">No projects yet — start one.</TableCell></TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Card>
+                    {canCancel && (
+                      <Button size="sm" variant="ghost" onClick={() => { if (confirm(`Cancel ${p.title}?`)) cancelProject(p.id); }}>
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
+                  <Card className="p-3">
+                    <div className="text-[11px] uppercase text-muted-foreground">This week</div>
+                    {report ? (
+                      <div className="mt-2 space-y-1 text-sm">
+                        <div className="flex justify-between"><span className="text-muted-foreground">Staff work</span><span>{report.staffContribution.toFixed(1)}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Progress gained</span><span>{formatDelta(report.progressDelta * 100)}%</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Quality gained</span><span>{formatDelta(report.stageQualityGain)}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Work target</span><span>{report.workTarget}</span></div>
+                        {report.blockedReason && <div className="text-xs text-destructive pt-1">{report.blockedReason}</div>}
+                      </div>
+                    ) : <p className="mt-2 text-sm text-muted-foreground">Advance at least one week to see telemetry.</p>}
+                  </Card>
+
+                  <Card className="p-3">
+                    <div className="text-[11px] uppercase text-muted-foreground">Feature load</div>
+                    <div className="mt-2 space-y-1 text-sm">
+                      <div className="flex justify-between"><span className="text-muted-foreground">Planned</span><span>{kept.length}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Researched</span><span>{researched.length}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Pending research</span><span>{pending.length}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Complexity load</span><span>{report?.complexityLoad ?? kept.reduce((sum, feature) => sum + feature.complexity, 0)}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Complexity multiplier</span><span>{report?.complexityMultiplier ?? "—"}</span></div>
+                    </div>
+                  </Card>
+
+                  <Card className="p-3">
+                    <div className="text-[11px] uppercase text-muted-foreground">Research + quality</div>
+                    {report ? (
+                      <div className="mt-2 space-y-1 text-sm">
+                        <div className="flex justify-between"><span className="text-muted-foreground">Research progress</span><span>{formatDelta(report.researchProgressDelta * 100)}%</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Stage quality</span><span>{report.stageQualityAfter.toFixed(1)}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Projected review</span><span>{report.projectedReview ?? "—"}</span></div>
+                        {report.researchCompleted.length > 0 && (
+                          <div className="pt-1 text-xs text-muted-foreground">Completed: {report.researchCompleted.join(", ")}</div>
+                        )}
+                      </div>
+                    ) : <p className="mt-2 text-sm text-muted-foreground">No weekly report yet.</p>}
+                  </Card>
+
+                  <Card className="p-3">
+                    <div className="text-[11px] uppercase text-muted-foreground">Release state</div>
+                    <div className="mt-2 space-y-1 text-sm">
+                      <div className="flex justify-between"><span className="text-muted-foreground">Review</span><span>{p.reviewScore ?? "—"}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Units sold</span><span>{p.unitsSold.toLocaleString()}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Weeks since launch</span><span>{p.weeksSinceLaunch}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">Market spend</span><span>${p.marketingSpend.toLocaleString()}</span></div>
+                    </div>
+                  </Card>
+                </div>
+
+                <Accordion type="single" collapsible>
+                  <AccordionItem value={`history-${p.id}`}>
+                    <AccordionTrigger>Weekly progress breakdown</AccordionTrigger>
+                    <AccordionContent>
+                      {p.weeklyReports.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No weekly history yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {p.weeklyReports.slice(0, 8).map((week) => (
+                            <div key={`${p.id}-${week.week}`} className="grid grid-cols-1 gap-2 rounded border border-border p-3 text-xs md:grid-cols-6">
+                              <div>
+                                <div className="text-muted-foreground">Week</div>
+                                <div className="font-medium">w{week.week}</div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Staff / work</div>
+                                <div className="font-medium">{week.staffContribution.toFixed(1)} / {week.workTarget}</div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Progress</div>
+                                <div className="font-medium">{formatDelta(week.progressDelta * 100)}%</div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Features</div>
+                                <div className="font-medium">{week.researchedFeatures}/{week.activeFeatures} ready</div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Quality / review</div>
+                                <div className="font-medium">{week.stageQualityAfter.toFixed(1)} · {week.projectedReview ?? "—"}</div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Research / block</div>
+                                <div className="font-medium">{week.blockedReason ?? `${formatDelta(week.researchProgressDelta * 100)}%`}</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
