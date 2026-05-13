@@ -44,7 +44,7 @@ export function genStaff(rng: RngCtx, week: number, role: StaffRole = "junior", 
   })) as Record<Discipline, number>;
   const main = bias ?? rng.pick(DISCIPLINES);
   skills[main] = clamp(skills[main] + 10, 5, 99);
-  const salaryByRole: Record<StaffRole, number> = { junior: 1200, mid: 1900, senior: 2800, lead: 3600, director: 4500 };
+  const salaryByRole: Record<StaffRole, number> = { junior: 280, mid: 440, senior: 650, lead: 860, director: 1100 };
   return {
     id: uid("staff"),
     name: `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`,
@@ -293,10 +293,10 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const { keptFeatures, researchedFeatures, pendingResearchFeatures, complexityLoad, complexityMultiplier } = projectFeatureStats(p);
 
     // Apply ~3.5x speed boost vs old formula so progress is visible per week.
-    const progressDelta = (staffWeekContribution * 3.5) / (budgetWeeks * complexityMultiplier);
+    const progressDelta = (staffWeekContribution * 4.5) / (budgetWeeks * complexityMultiplier);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    const qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 0.6;
+    const qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
     p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
 
     // Advance research on in-progress features (production+ stages only)
