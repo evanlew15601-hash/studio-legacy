@@ -42,11 +42,11 @@ export const ORIGIN_PRESETS: Record<StudioOrigin, {
   contacts: number; // # publishers who'll consider you
   skillBias: Discipline;
 }> = {
-  "solo":             { label: "Solo Developer",       desc: "One person, a laptop, and a dream.",                 cash: 15000,   staffCount: 1, reputation: 5,  weeklyOverhead: 50,   energyMax: 6,  contacts: 0, skillBias: "design" },
-  "friends-startup":  { label: "Friends Startup",      desc: "Garage team united by passion, light on cash.",       cash: 40000,   staffCount: 3, reputation: 10, weeklyOverhead: 150,  energyMax: 7,  contacts: 1, skillBias: "prog"   },
-  "former-aaa":       { label: "Former AAA Devs",       desc: "Industry vets striking out on their own.",            cash: 120000,  staffCount: 5, reputation: 35, weeklyOverhead: 400,  energyMax: 8,  contacts: 3, skillBias: "art"    },
-  "publisher-funded": { label: "Publisher-Funded",      desc: "Backed by a publisher with a contract attached.",     cash: 250000,  staffCount: 8, reputation: 20, weeklyOverhead: 600,  energyMax: 8,  contacts: 2, skillBias: "prod"   },
-  "mod-team":         { label: "Mod Team Turned Pro",   desc: "A successful mod project goes professional.",         cash: 25000,   staffCount: 4, reputation: 25, weeklyOverhead: 120,  energyMax: 7,  contacts: 1, skillBias: "design" },
+  "solo":             { label: "Solo Developer",       desc: "One person, a laptop, and a dream.",                 cash: 12000,   staffCount: 1, reputation: 5,  weeklyOverhead: 40,   energyMax: 6,  contacts: 0, skillBias: "design" },
+  "friends-startup":  { label: "Friends Startup",      desc: "Garage team united by passion, light on cash.",       cash: 30000,   staffCount: 3, reputation: 10, weeklyOverhead: 90,   energyMax: 7,  contacts: 1, skillBias: "prog"   },
+  "former-aaa":       { label: "Former AAA Devs",       desc: "Industry vets striking out on their own.",            cash: 90000,   staffCount: 5, reputation: 35, weeklyOverhead: 220,  energyMax: 8,  contacts: 3, skillBias: "art"    },
+  "publisher-funded": { label: "Publisher-Funded",      desc: "Backed by a publisher with a contract attached.",     cash: 220000,  staffCount: 8, reputation: 20, weeklyOverhead: 320,  energyMax: 8,  contacts: 2, skillBias: "prod"   },
+  "mod-team":         { label: "Mod Team Turned Pro",   desc: "A successful mod project goes professional.",         cash: 22000,   staffCount: 4, reputation: 25, weeklyOverhead: 80,   energyMax: 7,  contacts: 1, skillBias: "design" },
 };
 
 export const PUBLISHER_NAMES = [
