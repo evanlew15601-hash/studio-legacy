@@ -393,32 +393,8 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
 export function reviewSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
-    // Weighted stage quality
-    const weights: Record<ProjectStage, number> = {
-      concept: 0.05, prototype: 0.1, preprod: 0.1, production: 0.4, polish: 0.25, cert: 0.1,
-      launched: 0, postlaunch: 0, cancelled: 0,
-    };
-    let q = 0, w = 0;
-    for (const stage of PIPELINE) {
-      const we = weights[stage]; if (!we) continue;
-      q += p.stageQuality[stage] * we; w += we;
-    }
-    let score = q / Math.max(0.001, w);
-    // Era fit
-    const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
-    score += ((eraBias[p.genre] ?? 1) - 1) * 10;
-    // Feature contributions: kept+researched features add quality, cut features penalize.
-    const kept = p.plannedFeatures.filter(f => f.researched && !p.cutFeatureIds.includes(f.id));
-    const featureQuality = kept.reduce((a, f) => a + f.qualityBonus, 0);
-    score += Math.min(25, featureQuality * 0.4);
-    score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
-    // Identity fit bonus from owner studio
-    if (p.ownerStudioId === s.player.id) {
-      const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
-      for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.05;
-    }
-    score += ctx.rng.gauss(0, 6);
-    p.reviewScore = clamp(Math.round(score), 1, 100);
+    const projected = projectedReviewScore(s, p) ?? 60;
+    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, 6)), 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100.`);
 
     // Owner side-effects
@@ -455,6 +431,28 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const contract = s.contracts.find(c => c.projectId === p.id);
     if (contract) revenue *= (1 - contract.ipShare);
     s.player.cash += revenue;
+
+    pushWeekReport(p, {
+      week: s.week,
+      stage: p.stage,
+      teamSize: 0,
+      blockedReason: null,
+      staffContribution: 0,
+      workTarget: 0,
+      complexityLoad: 0,
+      complexityMultiplier: 0,
+      progressDelta: 0,
+      stageProgressAfter: p.stageProgress,
+      stageQualityGain: 0,
+      stageQualityAfter: p.reviewScore ?? 0,
+      activeFeatures: p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id)).length,
+      researchedFeatures: p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id) && f.researched).length,
+      pendingResearchFeatures: p.plannedFeatures.filter(f => !p.cutFeatureIds.includes(f.id) && !f.researched).length,
+      researchProgressDelta: 0,
+      researchCompleted: [],
+      projectedReview: p.reviewScore,
+      marketingSpend: p.marketingSpend,
+    });
 
     // Move to post-launch after 12 weeks
     if (p.weeksSinceLaunch >= 12) {
