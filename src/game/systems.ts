@@ -4,7 +4,7 @@
 
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
-  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage, ProjectWeekReport,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
@@ -15,6 +15,18 @@ import {
 import type { ProjectFeature } from "./types";
 
 export interface SysCtx { rng: RngCtx; }
+
+const REVIEW_STAGE_WEIGHTS: Record<ProjectStage, number> = {
+  concept: 0.05,
+  prototype: 0.1,
+  preprod: 0.1,
+  production: 0.4,
+  polish: 0.25,
+  cert: 0.1,
+  launched: 0,
+  postlaunch: 0,
+  cancelled: 0,
+};
 
 // ---------- helpers ----------
 
@@ -98,6 +110,8 @@ export function genProject(rng: RngCtx, week: number, opts: {
     identityTags: [],
     era: opts.era,
     ownerStudioId: opts.ownerStudioId,
+    lastWeekReport: null,
+    weeklyReports: [],
   };
 }
 
@@ -108,6 +122,84 @@ function currentYear(s: GameState): number {
 function log(s: GameState, kind: any, text: string) {
   s.log.unshift({ week: s.week, kind, text });
   if (s.log.length > 500) s.log.length = 500;
+}
+
+function projectFeatureStats(p: Project) {
+  const keptFeatures = p.plannedFeatures.filter((f) => !p.cutFeatureIds.includes(f.id));
+  const researchedFeatures = keptFeatures.filter((f) => f.researched);
+  const pendingResearchFeatures = keptFeatures.filter((f) => !f.researched);
+  const complexityLoad = keptFeatures.reduce((sum, feature) => sum + feature.complexity, 0);
+  const baselineComplexity = Math.max(4, (SCOPE_FEATURE_COUNT[p.scope] ?? 6) * 1.5);
+  const complexityMultiplier = Math.max(0.6, complexityLoad / baselineComplexity);
+
+  return {
+    keptFeatures,
+    researchedFeatures,
+    pendingResearchFeatures,
+    complexityLoad,
+    complexityMultiplier,
+  };
+}
+
+function projectedReviewScore(s: GameState, p: Project): number | null {
+  if (p.reviewScore != null) return p.reviewScore;
+
+  let weightedQuality = 0;
+  let weightTotal = 0;
+  for (const stage of PIPELINE) {
+    const weight = REVIEW_STAGE_WEIGHTS[stage] ?? 0;
+    if (!weight) continue;
+    weightedQuality += p.stageQuality[stage] * weight;
+    weightTotal += weight;
+  }
+
+  let score = weightedQuality / Math.max(0.001, weightTotal);
+  const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
+  score += ((eraBias[p.genre] ?? 1) - 1) * 10;
+
+  const { researchedFeatures } = projectFeatureStats(p);
+  const featureQuality = researchedFeatures.reduce((sum, feature) => sum + feature.qualityBonus, 0);
+  score += Math.min(25, featureQuality * 0.4);
+  score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
+
+  if (p.ownerStudioId === s.player.id) {
+    const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
+    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.05;
+  }
+
+  return clamp(Math.round(score), 1, 100);
+}
+
+function pushWeekReport(p: Project, report: ProjectWeekReport) {
+  p.lastWeekReport = report;
+  p.weeklyReports.unshift(report);
+  if (p.weeklyReports.length > 20) p.weeklyReports.length = 20;
+}
+
+function reportBlockedProject(s: GameState, p: Project, blockedReason: string, teamSize: number) {
+  const { keptFeatures, researchedFeatures, pendingResearchFeatures, complexityLoad, complexityMultiplier } = projectFeatureStats(p);
+  const workTarget = STAGE_WORK_BUDGET[p.scope]?.[p.stage] ?? 0;
+  pushWeekReport(p, {
+    week: s.week,
+    stage: p.stage,
+    teamSize,
+    blockedReason,
+    staffContribution: 0,
+    workTarget,
+    complexityLoad,
+    complexityMultiplier,
+    progressDelta: 0,
+    stageProgressAfter: p.stageProgress,
+    stageQualityGain: 0,
+    stageQualityAfter: p.stageQuality[p.stage] ?? 0,
+    activeFeatures: keptFeatures.length,
+    researchedFeatures: researchedFeatures.length,
+    pendingResearchFeatures: pendingResearchFeatures.length,
+    researchProgressDelta: 0,
+    researchCompleted: [],
+    projectedReview: projectedReviewScore(s, p),
+    marketingSpend: p.marketingSpend,
+  });
 }
 
 // ---------- 1. Tech-era system (yearly) ----------
