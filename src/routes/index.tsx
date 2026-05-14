@@ -19,8 +19,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadSave } from "@/game/persistence";
-import { GENRES, type Genre, type ScopeTier, type StaffRole } from "@/game/types";
+import { GENRES, type Genre, type ScopeTier, type StaffRole, type Project } from "@/game/types";
 import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor } from "@/game/data";
+import { expectedWeeklyUnits } from "@/game/systems";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const STAGE_LABELS: Record<string, string> = {
@@ -290,6 +291,7 @@ function ProjectsTab() {
 
                   <div className="flex flex-wrap gap-2 lg:justify-end">
                     {canManageFeatures && <FeaturesDialog projectId={p.id} />}
+                    {canMarket && <ReleaseDialog projectId={p.id} />}
                     {canMarket && (
                       <div className="flex flex-wrap gap-1">
                         {[5000, 20000, 50000].map((amount) => (
@@ -470,6 +472,179 @@ function FeaturesDialog({ projectId }: { projectId: string }) {
   );
 }
 
+// ---------- Release & Marketing dialog ----------
+
+function projectTrajectory(state: any, p: Project, opts: { releaseAtWeek: number; weeklyMarketing: number; weeks: number; preLaunchExtraSpend: number }): { week: number; units: number; cumMarketing: number }[] {
+  // Simulate forward without RNG using expectedWeeklyUnits.
+  const series: { week: number; units: number; cumMarketing: number }[] = [];
+  // Build a virtual project mirror so we can mutate weeksSinceLaunch & marketingSpend.
+  const sim: Project = JSON.parse(JSON.stringify(p));
+  // Apply pre-launch spend
+  sim.marketingSpend += opts.preLaunchExtraSpend;
+  sim.preLaunchHype = Math.min(100, sim.preLaunchHype + opts.preLaunchExtraSpend / 4000);
+  let cumMarketing = sim.marketingSpend;
+  for (let i = 0; i < opts.weeks; i++) {
+    const absWeek = opts.releaseAtWeek + i;
+    sim.weeksSinceLaunch = i;
+    // Drip marketing each week
+    cumMarketing += opts.weeklyMarketing;
+    sim.marketingSpend = cumMarketing;
+    const units = Math.round(expectedWeeklyUnits(state, sim, i));
+    series.push({ week: absWeek, units, cumMarketing });
+  }
+  return series;
+}
+
+function ReleaseDialog({ projectId }: { projectId: string }) {
+  const state = useGame((s) => s.state)!;
+  const scheduleRelease = useGame((s) => s.scheduleRelease);
+  const setMarketingPlan = useGame((s) => s.setMarketingPlan);
+  const spendOnMarketing = useGame((s) => s.spendOnMarketing);
+  const [open, setOpen] = useState(false);
+  const p = state.projects.find(x => x.id === projectId);
+
+  const launched = p && (p.stage === "launched" || p.stage === "postlaunch");
+  const earliest = state.week + 1;
+  const defaultWeek = p?.scheduledReleaseWeek ?? Math.max(earliest, state.week + 8);
+  const [releaseWeek, setReleaseWeek] = useState<number>(defaultWeek);
+  const [weeklyMarketing, setWeeklyMarketing] = useState<number>(8000);
+  const [preLaunchSpend, setPreLaunchSpend] = useState<number>(20000);
+  const [weeksToPreview, setWeeksToPreview] = useState<number>(26);
+
+  useEffect(() => {
+    if (open && p) setReleaseWeek(p.scheduledReleaseWeek ?? Math.max(earliest, state.week + 8));
+  }, [open, p, earliest, state.week]);
+
+  if (!p) return null;
+
+  const trajectory = projectTrajectory(state, p, {
+    releaseAtWeek: launched ? state.week : releaseWeek,
+    weeklyMarketing,
+    weeks: weeksToPreview,
+    preLaunchExtraSpend: launched ? 0 : preLaunchSpend,
+  });
+  const totalUnits = trajectory.reduce((a, x) => a + x.units, 0);
+  const peak = Math.max(1, ...trajectory.map(x => x.units));
+  const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+  const totalRevenue = totalUnits * price;
+  const totalMarketing = (launched ? 0 : preLaunchSpend) + weeklyMarketing * weeksToPreview;
+
+  function commit() {
+    if (!p) return;
+    const proj = p;
+    if (!launched) {
+      scheduleRelease(proj.id, releaseWeek);
+      if (preLaunchSpend > 0) spendOnMarketing(proj.id, preLaunchSpend);
+    }
+    const startAt = launched ? state.week + 1 : releaseWeek;
+    const plan: { week: number; amount: number }[] = [];
+    if (weeklyMarketing > 0) {
+      for (let i = 0; i < weeksToPreview; i++) plan.push({ week: startAt + i, amount: weeklyMarketing });
+    }
+    setMarketingPlan(proj.id, plan);
+    setOpen(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="default">Release & Marketing</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{p.title} — Release & Marketing</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {!launched && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <Label className="text-xs">Launch at week (now: {state.week})</Label>
+                <Input type="number" min={earliest} value={releaseWeek}
+                  onChange={(e) => setReleaseWeek(Math.max(earliest, Number(e.target.value) || earliest))} />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  In {Math.max(0, releaseWeek - state.week)} weeks. Holding past cert lets staff polish further.
+                </p>
+              </div>
+              <div>
+                <Label className="text-xs">Pre-launch hype campaign ($)</Label>
+                <Input type="number" min={0} step={5000} value={preLaunchSpend}
+                  onChange={(e) => setPreLaunchSpend(Math.max(0, Number(e.target.value) || 0))} />
+                <p className="text-[11px] text-muted-foreground mt-1">Spent immediately. Builds anticipation (currently {Math.round(p.preLaunchHype)}/100).</p>
+              </div>
+              <div>
+                <Label className="text-xs">Weekly marketing drip ($/wk)</Label>
+                <Input type="number" min={0} step={1000} value={weeklyMarketing}
+                  onChange={(e) => setWeeklyMarketing(Math.max(0, Number(e.target.value) || 0))} />
+                <p className="text-[11px] text-muted-foreground mt-1">Auto-deducted each week of the campaign window.</p>
+              </div>
+            </div>
+          )}
+          {launched && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Weekly marketing drip ($/wk)</Label>
+                <Input type="number" min={0} step={1000} value={weeklyMarketing}
+                  onChange={(e) => setWeeklyMarketing(Math.max(0, Number(e.target.value) || 0))} />
+              </div>
+              <div className="text-xs text-muted-foreground self-end">
+                Already launched — schedule a sustaining campaign for the long tail.
+              </div>
+            </div>
+          )}
+
+          <div>
+            <Label className="text-xs">Preview window: {weeksToPreview} weeks</Label>
+            <input type="range" min={4} max={52} value={weeksToPreview}
+              onChange={(e) => setWeeksToPreview(Number(e.target.value))}
+              className="w-full" />
+          </div>
+
+          <div className="rounded border border-border p-3">
+            <div className="text-[11px] uppercase text-muted-foreground mb-2">Projected sales trajectory (deterministic)</div>
+            <div className="flex items-end gap-[2px] h-32">
+              {trajectory.map((pt, i) => (
+                <div key={i} title={`w${pt.week}: ${pt.units.toLocaleString()} units`}
+                  className="flex-1 bg-primary/70 hover:bg-primary rounded-sm"
+                  style={{ height: `${Math.max(2, (pt.units / peak) * 100)}%` }} />
+              ))}
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 text-xs">
+              <div><div className="text-muted-foreground">Peak week</div><div className="font-medium">{peak.toLocaleString()} units</div></div>
+              <div><div className="text-muted-foreground">Total ({weeksToPreview}w)</div><div className="font-medium">{totalUnits.toLocaleString()} units</div></div>
+              <div><div className="text-muted-foreground">Est. revenue</div><div className="font-medium">${totalRevenue.toLocaleString()}</div></div>
+              <div><div className="text-muted-foreground">Marketing cost</div><div className="font-medium">${totalMarketing.toLocaleString()}</div></div>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-2">
+              Net (preview) ${(totalRevenue - totalMarketing).toLocaleString()}. Real launch adds ±20% RNG, publisher cut, and word-of-mouth from final review.
+            </p>
+          </div>
+
+          {p.marketingPlan.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              Existing plan: {p.marketingPlan.filter(e => !e.spent).length} weeks pending,
+              {" "}{p.marketingPlan.filter(e => e.spent).length} spent. Saving will replace future entries.
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          {!launched && p.scheduledReleaseWeek != null && (
+            <Button variant="ghost" onClick={() => { scheduleRelease(p.id, null); setOpen(false); }}>
+              Clear schedule
+            </Button>
+          )}
+          <Button onClick={commit}
+            disabled={!launched && (preLaunchSpend > state.player.cash)}>
+            {launched ? "Save plan" : "Schedule launch"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function NewProjectDialog() {
   const startProject = useGame((s) => s.startProject);
   const state = useGame((s) => s.state);
@@ -479,6 +654,7 @@ function NewProjectDialog() {
   const [open, setOpen] = useState(false);
   const [genre, setGenre] = useState<Genre>("rpg");
   const [scope, setScope] = useState<ScopeTier>("small");
+  const [title, setTitle] = useState<string>("");
   const [extras, setExtras] = useState<Set<string>>(new Set());
 
   const baseDefs = baseFeaturesFor(genre, scope, era);
@@ -501,6 +677,10 @@ function NewProjectDialog() {
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Start a new project</DialogTitle></DialogHeader>
         <div className="space-y-3">
+          <div>
+            <Label>Title (leave blank for a random one)</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Neon Citadel" maxLength={60} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Genre</Label>
@@ -549,7 +729,7 @@ function NewProjectDialog() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); }}>Start</Button>
+          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { title: title.trim() || undefined, genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); setTitle(""); }}>Start</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
