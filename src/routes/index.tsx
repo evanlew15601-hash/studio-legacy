@@ -503,6 +503,10 @@ function NewProjectDialog() {
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Start a new project</DialogTitle></DialogHeader>
         <div className="space-y-3">
+          <div>
+            <Label>Title (leave blank for a random one)</Label>
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Neon Citadel" maxLength={60} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Genre</Label>
