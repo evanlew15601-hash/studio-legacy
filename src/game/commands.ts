@@ -194,5 +194,34 @@ export function spendOnMarketing(s: GameState, projectId: string, amount: number
   if (s.player.cash < amount) return;
   p.marketingSpend += amount;
   s.player.cash -= amount;
+  if (p.stage !== "launched" && p.stage !== "postlaunch") {
+    p.preLaunchHype = clamp(p.preLaunchHype + amount / 4000, 0, 100);
+  }
   s.log.unshift({ week: s.week, kind: "info", text: `Spent $${amount.toLocaleString()} marketing ${p.title}.` });
+}
+
+export function scheduleRelease(s: GameState, projectId: string, absoluteWeek: number | null) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") return;
+  if (absoluteWeek != null && absoluteWeek < s.week) return;
+  p.scheduledReleaseWeek = absoluteWeek;
+  s.log.unshift({
+    week: s.week,
+    kind: "info",
+    text: absoluteWeek == null
+      ? `Cleared release window for ${p.title}.`
+      : `${p.title} release scheduled for week ${absoluteWeek} (in ${absoluteWeek - s.week}w).`,
+  });
+}
+
+export function setMarketingPlan(s: GameState, projectId: string, plan: { week: number; amount: number }[]) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "cancelled") return;
+  // Replace only future (un-spent) entries; keep history of already-spent ones intact
+  const kept = p.marketingPlan.filter(e => e.spent || e.week < s.week);
+  const fresh = plan
+    .filter(e => e.amount > 0 && e.week >= s.week)
+    .map(e => ({ week: e.week, amount: Math.round(e.amount), spent: false }));
+  p.marketingPlan = [...kept, ...fresh].sort((a, b) => a.week - b.week);
+  s.log.unshift({ week: s.week, kind: "info", text: `Updated marketing plan for ${p.title} (${fresh.length} scheduled spends).` });
 }
