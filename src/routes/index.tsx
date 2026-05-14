@@ -11,7 +11,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter,
 } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -465,7 +465,10 @@ function FeaturesDialog({ projectId }: { projectId: string }) {
         <Button size="sm" variant="outline">Features</Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{p.title} — features</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{p.title} — features</DialogTitle>
+          <DialogDescription>Manage project features, cut scope, and research upgrades.</DialogDescription>
+        </DialogHeader>
         <div className="space-y-4">
           <div>
             <h4 className="text-sm font-semibold mb-2">Planned ({p.plannedFeatures.length})</h4>
@@ -591,6 +594,7 @@ function ReleaseDialog({ projectId }: { projectId: string }) {
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>{p.title} — Release & Marketing</DialogTitle>
+          <DialogDescription>Plan the launch week and marketing spend for the project.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -747,7 +751,10 @@ function NewProjectDialog() {
         <Button disabled={energy < 2}>+ New Project (2 energy)</Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>Start a new project</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>Start a new project</DialogTitle>
+          <DialogDescription>Configure your next game with genre, scope, platforms, and optional features.</DialogDescription>
+        </DialogHeader>
         <div className="space-y-3">
           <div>
             <Label>Title (leave blank for a random one)</Label>
@@ -859,7 +866,10 @@ function PlatformDialog({ projectId }: { projectId: string }) {
         <Button size="sm" variant="outline">Platforms</Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{p.title} — Platforms</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{p.title} — Platforms</DialogTitle>
+          <DialogDescription>Choose which platforms this project will ship on and adjust certification costs.</DialogDescription>
+        </DialogHeader>
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">Choose which platforms your project will target. This affects development cost, certification, and sales reach.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
