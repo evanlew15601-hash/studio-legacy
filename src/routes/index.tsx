@@ -19,8 +19,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadSave } from "@/game/persistence";
-import { GENRES, type Genre, type ScopeTier, type StaffRole } from "@/game/types";
+import { GENRES, type Genre, type ScopeTier, type StaffRole, type Project } from "@/game/types";
 import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor } from "@/game/data";
+import { expectedWeeklyUnits } from "@/game/systems";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const STAGE_LABELS: Record<string, string> = {
