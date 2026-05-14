@@ -119,6 +119,10 @@ export interface Project {
   ownerStudioId: string;       // playerStudio or AI id
   lastWeekReport: ProjectWeekReport | null;
   weeklyReports: ProjectWeekReport[];
+  // Release planning (set during cert/polish)
+  scheduledReleaseWeek: number | null; // absolute week index when launch fires
+  marketingPlan: { week: number; amount: number; spent: boolean }[]; // pre/post-launch scheduled spends
+  preLaunchHype: number; // 0..100 from pre-launch marketing campaigns
 }
 
 export type IdentityTag =
