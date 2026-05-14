@@ -644,6 +644,7 @@ function ReleaseDialog({ projectId }: { projectId: string }) {
   );
 }
 
+function NewProjectDialog() {
   const startProject = useGame((s) => s.startProject);
   const state = useGame((s) => s.state);
   const energy = state?.player.energy ?? 0;
