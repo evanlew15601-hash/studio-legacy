@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { GameState } from "./types";
+import { GameState, Platform } from "./types";
 import { tick } from "./tick";
 import { saveLocal, loadLocal } from "./persistence";
 import * as cmd from "./commands";
@@ -23,6 +23,8 @@ interface Store {
   spendOnMarketing: (projectId: string, amount: number) => void;
   scheduleRelease: (projectId: string, absoluteWeek: number | null) => void;
   setMarketingPlan: (projectId: string, plan: { week: number; amount: number }[]) => void;
+  launchCampaign: (projectId: string, campaignType: any) => void;
+  selectPlatforms: (projectId: string, platforms: Platform[]) => void;
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
@@ -75,9 +77,11 @@ export const useGame = create<Store>((set, get) => ({
   cutFeature: (id, featureId) => set({ state: mutate(get().state, (s) => cmd.cutFeature(s, id, featureId)) }),
   researchFeature: (id, catalogId) => set({ state: mutate(get().state, (s) => cmd.researchFeature(s, id, catalogId)) }),
   assignStaff: (staffId, projectId) => set({ state: mutate(get().state, (s) => cmd.assignStaff(s, staffId, projectId)) }),
+  selectPlatforms: (id, platforms) => set({ state: mutate(get().state, (s) => cmd.selectPlatforms(s, id, platforms)) }),
   hireStaff: (role) => set({ state: mutate(get().state, (s) => { cmd.hireStaff(s, role); }) }),
   fireStaff: (id) => set({ state: mutate(get().state, (s) => cmd.fireStaff(s, id)) }),
   spendOnMarketing: (id, amount) => set({ state: mutate(get().state, (s) => cmd.spendOnMarketing(s, id, amount)) }),
   scheduleRelease: (id, week) => set({ state: mutate(get().state, (s) => cmd.scheduleRelease(s, id, week)) }),
   setMarketingPlan: (id, plan) => set({ state: mutate(get().state, (s) => cmd.setMarketingPlan(s, id, plan)) }),
+  launchCampaign: (id, type) => set({ state: mutate(get().state, (s) => cmd.launchCampaign(s, id, type)) }),
 }));

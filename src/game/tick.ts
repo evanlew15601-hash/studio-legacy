@@ -3,7 +3,7 @@ import { makeRngCtx } from "./rng";
 import {
   techEraSystem, staffSystem, projectPipelineSystem, financeSystem, reviewSystem,
   salesSystem, publisherSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
-  eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem,
+  eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
@@ -18,6 +18,7 @@ export function tick(s: GameState): GameState {
   staffSystem(s, ctx);
   projectPipelineSystem(s, ctx);
   releaseSystem(s, ctx);
+  marketingCampaignSystem(s, ctx);
   reviewSystem(s, ctx);
   salesSystem(s, ctx);
   publisherSystem(s, ctx);

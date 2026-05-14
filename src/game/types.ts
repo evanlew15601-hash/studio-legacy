@@ -89,10 +89,10 @@ export const PIPELINE: ProjectStage[] = [
 
 export type Genre =
   | "rpg" | "shooter" | "strategy" | "puzzle" | "platformer"
-  | "sim" | "narrative" | "horror" | "racing" | "sports" | "live-service";
+  | "sim" | "narrative" | "horror" | "racing" | "sports" | "action" | "live-service";
 
 export const GENRES: Genre[] = [
-  "rpg","shooter","strategy","puzzle","platformer","sim","narrative","horror","racing","sports","live-service",
+  "rpg","shooter","strategy","puzzle","platformer","sim","narrative","horror","racing","sports","action","live-service",
 ];
 
 export type ScopeTier = "small" | "medium" | "large" | "epic";
@@ -123,6 +123,25 @@ export interface Project {
   scheduledReleaseWeek: number | null; // absolute week index when launch fires
   marketingPlan: { week: number; amount: number; spent: boolean }[]; // pre/post-launch scheduled spends
   preLaunchHype: number; // 0..100 from pre-launch marketing campaigns
+  campaigns: MarketingCampaign[]; // strategic campaigns (not just spending)
+  selectedPlatforms: Platform[]; // platforms this game targets
+}
+
+export type MarketingCampaignType =
+  | "announcement" | "influencer" | "convention" | "developer-diary" 
+  | "cinematic-trailer" | "gameplay-trailer" | "controversy" | "community-event"
+  | "press-tour" | "early-access";
+
+export interface MarketingCampaign {
+  id: string;
+  type: MarketingCampaignType;
+  launchedWeek: number;
+  durationWeeks: number;
+  budget: number;
+  spent: number;
+  effectiveness: number; // 0..1; calculated based on fit
+  hypeGenerated: number; // 0..100; applied at launch
+  active: boolean; // still running?
 }
 
 export type IdentityTag =
@@ -196,6 +215,19 @@ export type TechEra =
 export const ERA_ORDER: TechEra[] = [
   "16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools",
 ];
+
+export type Platform = "pc" | "playstation" | "xbox" | "nintendo" | "mobile" | "vr";
+
+export interface PlatformConfig {
+  id: Platform;
+  name: string;
+  installBase: number; // millions
+  demographics: { hardcore: number; casual: number; indie: number }; // 0..1 preference
+  marketShare: number; // 0..1 current market relevance
+  devCost: number; // dev cost multiplier (PC = 1.0)
+  certificationDays: number; // days for cert process
+  marketTrend: number; // -1..1 declining to booming
+}
 
 export interface LogEntry {
   week: number;

@@ -19,8 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadSave } from "@/game/persistence";
-import { GENRES, type Genre, type ScopeTier, type StaffRole, type Project } from "@/game/types";
-import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor } from "@/game/data";
+import { GENRES, type Genre, type ScopeTier, type StaffRole, type Project, type Platform } from "@/game/types";
+import { FEATURE_CATALOG, baseFeaturesFor, researchableFeaturesFor, getPlatformConfig, platformsAvailableInEra } from "@/game/data";
 import { expectedWeeklyUnits } from "@/game/systems";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -42,6 +42,39 @@ function formatDelta(value: number) {
 
 function formatStageProgress(value: number) {
   return `${Math.round(value * 100)}%`;
+}
+
+function platformMultiplierForProject(p: Project) {
+  if (!p.selectedPlatforms?.length) return 1;
+  let platformMultiplier = 0;
+  for (const platform of p.selectedPlatforms) {
+    const config = getPlatformConfig(platform);
+    let platformFit = 0.5;
+    if (p.genre === "rpg" || p.genre === "strategy") platformFit += config.demographics.hardcore * 0.3;
+    if (p.genre === "puzzle" || p.genre === "sim") platformFit += config.demographics.casual * 0.3;
+    if (p.genre === "narrative" || p.genre === "horror") platformFit += config.demographics.indie * 0.2;
+    platformFit = Math.min(1, Math.max(0.1, platformFit));
+    platformMultiplier += (config.installBase / 200) * platformFit;
+  }
+  return Math.max(0.5, platformMultiplier);
+}
+
+function platformContributionDetails(p: Project) {
+  if (!p.selectedPlatforms?.length) return [];
+  return p.selectedPlatforms.map((platform) => {
+    const config = getPlatformConfig(platform);
+    let platformFit = 0.5;
+    if (p.genre === "rpg" || p.genre === "strategy") platformFit += config.demographics.hardcore * 0.3;
+    if (p.genre === "puzzle" || p.genre === "sim") platformFit += config.demographics.casual * 0.3;
+    if (p.genre === "narrative" || p.genre === "horror") platformFit += config.demographics.indie * 0.2;
+    platformFit = Math.min(1, Math.max(0.1, platformFit));
+    return {
+      platform,
+      name: config.name,
+      fit: platformFit,
+      contribution: (config.installBase / 200) * platformFit,
+    };
+  });
 }
 
 export const Route = createFileRoute("/")({
@@ -286,11 +319,14 @@ function ProjectsTab() {
                       <span>Budget ${Math.round(p.budget).toLocaleString()}</span>
                       <span>Projected review {report?.projectedReview ?? p.reviewScore ?? "—"}</span>
                       <span>Sales {p.unitsSold.toLocaleString()}</span>
+                      <span>Platforms {p.selectedPlatforms.map((pl) => getPlatformConfig(pl).name).join(", ")}</span>
+                      <span>Reach x{platformMultiplierForProject(p).toFixed(2)}</span>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap gap-2 lg:justify-end">
                     {canManageFeatures && <FeaturesDialog projectId={p.id} />}
+                    {canManageFeatures && <PlatformDialog projectId={p.id} />}
                     {canMarket && <ReleaseDialog projectId={p.id} />}
                     {canMarket && (
                       <div className="flex flex-wrap gap-1">
@@ -528,6 +564,8 @@ function ReleaseDialog({ projectId }: { projectId: string }) {
   const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
   const totalRevenue = totalUnits * price;
   const totalMarketing = (launched ? 0 : preLaunchSpend) + weeklyMarketing * weeksToPreview;
+  const platformReach = platformMultiplierForProject(p);
+  const platformDetails = platformContributionDetails(p);
 
   function commit() {
     if (!p) return;
@@ -609,11 +647,21 @@ function ReleaseDialog({ projectId }: { projectId: string }) {
                   style={{ height: `${Math.max(2, (pt.units / peak) * 100)}%` }} />
               ))}
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-3 text-xs">
               <div><div className="text-muted-foreground">Peak week</div><div className="font-medium">{peak.toLocaleString()} units</div></div>
               <div><div className="text-muted-foreground">Total ({weeksToPreview}w)</div><div className="font-medium">{totalUnits.toLocaleString()} units</div></div>
               <div><div className="text-muted-foreground">Est. revenue</div><div className="font-medium">${totalRevenue.toLocaleString()}</div></div>
               <div><div className="text-muted-foreground">Marketing cost</div><div className="font-medium">${totalMarketing.toLocaleString()}</div></div>
+              <div><div className="text-muted-foreground">Platform reach</div><div className="font-medium">x{platformReach.toFixed(2)}</div></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-xs">
+              {platformDetails.map((detail) => (
+                <div key={detail.platform} className="rounded border border-border p-2">
+                  <div className="font-medium">{detail.name}</div>
+                  <div className="text-muted-foreground">Fit {detail.fit.toFixed(2)}</div>
+                  <div className="text-muted-foreground">Reach {detail.contribution.toFixed(2)}</div>
+                </div>
+              ))}
             </div>
             <p className="text-[11px] text-muted-foreground mt-2">
               Net (preview) ${(totalRevenue - totalMarketing).toLocaleString()}. Real launch adds ±20% RNG, publisher cut, and word-of-mouth from final review.
@@ -656,7 +704,9 @@ function NewProjectDialog() {
   const [scope, setScope] = useState<ScopeTier>("small");
   const [title, setTitle] = useState<string>("");
   const [extras, setExtras] = useState<Set<string>>(new Set());
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
 
+  const availablePlatforms = platformsAvailableInEra(era as any);
   const baseDefs = baseFeaturesFor(genre, scope, era);
   const extraDefs = researchableFeaturesFor(genre, era, baseDefs.map(d => d.id));
   const upfrontTotal = Array.from(extras).reduce((a, id) => {
@@ -668,6 +718,28 @@ function NewProjectDialog() {
     if (n.has(id)) n.delete(id); else n.add(id);
     setExtras(n);
   }
+
+  function togglePlatform(platform: Platform, checked: boolean) {
+    setPlatforms((prev) => {
+      if (checked) {
+        return prev.includes(platform) ? prev : [...prev, platform];
+      }
+      return prev.filter((item) => item !== platform);
+    });
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    if (availablePlatforms.length === 0) {
+      setPlatforms([]);
+      return;
+    }
+    setPlatforms((current) => {
+      const valid = current.filter((platform) => availablePlatforms.includes(platform));
+      if (valid.length > 0) return valid;
+      return availablePlatforms.includes("pc") ? ["pc"] : [availablePlatforms[0]];
+    });
+  }, [open, availablePlatforms]);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setExtras(new Set()); }}>
@@ -700,6 +772,24 @@ function NewProjectDialog() {
             </div>
           </div>
           <div>
+            <Label className="text-xs uppercase text-muted-foreground">Target platforms</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              {availablePlatforms.map((platform) => {
+                const config = getPlatformConfig(platform);
+                return (
+                  <label key={platform} className="flex items-start gap-3 rounded border border-border p-3 cursor-pointer hover:bg-muted">
+                    <Checkbox checked={platforms.includes(platform)} onCheckedChange={(checked) => togglePlatform(platform, Boolean(checked))} />
+                    <div>
+                      <div className="font-medium">{config.name}</div>
+                      <div className="text-xs text-muted-foreground">Dev cost x{config.devCost.toFixed(1)}, cert {config.certificationDays}d</div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">Select at least one platform to target. Platform choice influences development and sales.</p>
+          </div>
+          <div>
             <Label className="text-xs uppercase text-muted-foreground">Base features (auto-included)</Label>
             <ul className="text-xs mt-1 space-y-0.5 border border-border rounded p-2 max-h-32 overflow-auto">
               {baseDefs.map(d => (
@@ -729,7 +819,70 @@ function NewProjectDialog() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { title: title.trim() || undefined, genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); setTitle(""); }}>Start</Button>
+          <Button disabled={upfrontTotal > cash || platforms.length === 0} onClick={() => { startProject(null as any, { title: title.trim() || undefined, genre, scope, extraFeatureIds: Array.from(extras), platforms }); setOpen(false); setExtras(new Set()); setTitle(""); setPlatforms([]); }}>
+            Start
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PlatformDialog({ projectId }: { projectId: string }) {
+  const state = useGame((s) => s.state)!;
+  const selectPlatforms = useGame((s) => s.selectPlatforms);
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<Platform[]>([]);
+  const p = state.projects.find(x => x.id === projectId);
+  const available = platformsAvailableInEra(state.market.era as any);
+
+  useEffect(() => {
+    if (!open || !p) return;
+    const valid = p.selectedPlatforms?.filter((platform) => available.includes(platform)) ?? [];
+    setSelected(valid.length > 0 ? valid : available.includes("pc") ? ["pc"] : available.slice(0, 1));
+  }, [open, p, available]);
+
+  function toggle(platform: Platform, enabled: boolean) {
+    setSelected((prev) => {
+      if (enabled) {
+        return prev.includes(platform) ? prev : [...prev, platform];
+      }
+      return prev.filter((item) => item !== platform);
+    });
+  }
+
+  if (!p) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">Platforms</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>{p.title} — Platforms</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">Choose which platforms your project will target. This affects development cost, certification, and sales reach.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {available.map((platform) => {
+              const config = getPlatformConfig(platform);
+              return (
+                <label key={platform} className="flex items-start gap-3 rounded border border-border p-3 cursor-pointer hover:bg-muted">
+                  <Checkbox checked={selected.includes(platform)} onCheckedChange={(checked) => toggle(platform, Boolean(checked))} />
+                  <div>
+                    <div className="font-medium">{config.name}</div>
+                    <div className="text-xs text-muted-foreground">Dev cost x{config.devCost.toFixed(1)}, cert {config.certificationDays}d</div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">At least one platform is required.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button disabled={selected.length === 0} onClick={() => { selectPlatforms(projectId, selected); setOpen(false); }}>
+            Save platforms
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,8 +1,8 @@
 // Player-issued commands. All UI mutations go through these.
 
-import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin } from "./types";
+import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra } from "./data";
 import { genStaff, genProject } from "./systems";
 
 export interface NewGameOptions {
@@ -65,7 +65,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     aiStudios,
     market: {
       era,
-      genreDemand: { rpg:1,shooter:1,strategy:1,puzzle:1,platformer:1,sim:1,narrative:1,horror:1,racing:1,sports:1,"live-service":1 },
+      genreDemand: { rpg:1,shooter:1,strategy:1,puzzle:1,platformer:1,sim:1,narrative:1,horror:1,racing:1,sports:1,action:1,"live-service":1 },
       yearsSinceEraShift: 0,
     },
     log: [{ week: 0, kind: "info", text: `${opts.studioName} founded as a ${preset.label.toLowerCase()}.` }],
@@ -94,10 +94,10 @@ export function createNewGame(opts: NewGameOptions): GameState {
   return state;
 }
 
-export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[] }): Project | null {
+export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[]; platforms?: Platform[] }): Project | null {
   if (s.player.energy < 2) return null;
   const rng = makeRngCtx(s.seed, s.rngState + s.projects.length + 1);
-  const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope });
+  const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope, platforms: opts.platforms });
   if (opts.title) proj.title = opts.title;
   // Add any extra features the player chose to commit to upfront (treated as researched, paid at half rate).
   if (opts.extraFeatureIds?.length) {
@@ -224,4 +224,39 @@ export function setMarketingPlan(s: GameState, projectId: string, plan: { week: 
     .map(e => ({ week: e.week, amount: Math.round(e.amount), spent: false }));
   p.marketingPlan = [...kept, ...fresh].sort((a, b) => a.week - b.week);
   s.log.unshift({ week: s.week, kind: "info", text: `Updated marketing plan for ${p.title} (${fresh.length} scheduled spends).` });
+}
+
+export function launchCampaign(s: GameState, projectId: string, campaignType: MarketingCampaignType) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "cancelled" || p.stage === "launched" || p.stage === "postlaunch") return;
+  const def = getCampaignDef(campaignType); if (!def) return;
+  // Campaign already running?
+  if (p.campaigns.some(c => c.type === campaignType && c.active)) return;
+  // Cost: base cost per week
+  const totalCost = def.baseCost * def.baseWeeks;
+  if (s.player.cash < totalCost) return;
+  s.player.cash -= totalCost;
+  p.campaigns.push({
+    id: uid("camp"),
+    type: campaignType,
+    launchedWeek: s.week,
+    durationWeeks: def.baseWeeks,
+    budget: totalCost,
+    spent: totalCost,
+    effectiveness: 0.5, // will be calculated in systems
+    hypeGenerated: 0,
+    active: true,
+  });
+  s.log.unshift({ week: s.week, kind: "info", text: `Launched ${def.name} campaign for ${p.title} ($${totalCost.toLocaleString()}).` });
+}
+
+export function selectPlatforms(s: GameState, projectId: string, platforms: Platform[]) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") return;
+  // Validate platforms are available in this era
+  const available = platformsAvailableInEra(s.market.era as any);
+  const valid = platforms.filter(pl => available.includes(pl));
+  if (valid.length === 0) return; // Must select at least one
+  p.selectedPlatforms = valid;
+  s.log.unshift({ week: s.week, kind: "info", text: `${p.title} platform selection updated: ${valid.join(", ")}.` });
 }

@@ -1,4 +1,4 @@
-import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier } from "./types";
+import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier, Platform } from "./types";
 
 export const FIRST_NAMES = [
   "Alex","Sam","Jordan","Riley","Casey","Morgan","Taylor","Jamie","Devon","Reese",
@@ -198,3 +198,187 @@ export const EVENT_DECK: { id: string; chance: (week: number) => number; build: 
   { id: "ev_console_announce", chance: () => 0.015, build: () => ({ title: "Hardware announcement", body: "A platform holder revealed a new console. Devkit waitlists open." }) },
   { id: "ev_recruit_offer", chance: () => 0.05, build: () => ({ title: "Recruiter cold-call", body: "A senior dev is on the market. Hire from the Staff tab." }) },
 ];
+
+// ---------- Marketing Campaigns ----------
+// Campaign types have different costs, durations, and genre/identity fits
+export interface CampaignDef {
+  type: import("./types").MarketingCampaignType;
+  name: string;
+  baseWeeks: number; // duration in weeks
+  baseCost: number; // cost per week
+  genreBonus: Partial<Record<Genre, number>>; // effectiveness bonus per genre (0..1)
+  identityBonus: Partial<Record<IdentityTag, number>>; // effectiveness bonus per identity
+}
+
+export const CAMPAIGN_CATALOG: CampaignDef[] = [
+  {
+    type: "announcement",
+    name: "Game Announcement",
+    baseWeeks: 1,
+    baseCost: 8000,
+    genreBonus: { rpg: 0.15, narrative: 0.12, sim: 0.1 },
+    identityBonus: { "reliable-rpg": 0.1, innovator: 0.12 },
+  },
+  {
+    type: "developer-diary",
+    name: "Developer Diary Series",
+    baseWeeks: 6,
+    baseCost: 12000,
+    genreBonus: { narrative: 0.2, sim: 0.15, rpg: 0.1 },
+    identityBonus: { innovator: 0.15, experimental: 0.12 },
+  },
+  {
+    type: "gameplay-trailer",
+    name: "Gameplay Trailer",
+    baseWeeks: 1,
+    baseCost: 20000,
+    genreBonus: { shooter: 0.2, action: 0.15, racing: 0.12 },
+    identityBonus: { "reliable-rpg": 0.08 },
+  },
+  {
+    type: "cinematic-trailer",
+    name: "Cinematic Trailer",
+    baseWeeks: 1,
+    baseCost: 35000,
+    genreBonus: { narrative: 0.25, horror: 0.18, rpg: 0.15 },
+    identityBonus: { polished: 0.2, franchise: 0.1 },
+  },
+  {
+    type: "influencer",
+    name: "Influencer Campaign",
+    baseWeeks: 4,
+    baseCost: 15000,
+    genreBonus: { puzzle: 0.2, "live-service": 0.18, platformer: 0.15 },
+    identityBonus: { innovator: 0.08 },
+  },
+  {
+    type: "convention",
+    name: "Convention Demo Booth",
+    baseWeeks: 1,
+    baseCost: 25000,
+    genreBonus: { rpg: 0.2, shooter: 0.18, racing: 0.12 },
+    identityBonus: { polished: 0.12, innovator: 0.15 },
+  },
+  {
+    type: "press-tour",
+    name: "Press Tour & Reviews",
+    baseWeeks: 2,
+    baseCost: 22000,
+    genreBonus: { rpg: 0.15, narrative: 0.18, sim: 0.12 },
+    identityBonus: { "reliable-rpg": 0.15, polished: 0.12 },
+  },
+  {
+    type: "community-event",
+    name: "Community Event",
+    baseWeeks: 3,
+    baseCost: 10000,
+    genreBonus: { "live-service": 0.2, sports: 0.18, racing: 0.15 },
+    identityBonus: { polished: 0.12 },
+  },
+  {
+    type: "early-access",
+    name: "Early Access Release",
+    baseWeeks: 8,
+    baseCost: 8000,
+    genreBonus: { sim: 0.18, strategy: 0.15, "live-service": 0.12 },
+    identityBonus: { experimental: 0.2, innovator: 0.15 },
+  },
+  {
+    type: "controversy",
+    name: "Controversy Marketing",
+    baseWeeks: 2,
+    baseCost: 5000,
+    genreBonus: { horror: 0.25, narrative: 0.15, shooter: 0.1 },
+    identityBonus: { "buggy-ambitious": 0.15, experimental: 0.1 },
+  },
+];
+
+export function getCampaignDef(type: import("./types").MarketingCampaignType): CampaignDef | undefined {
+  return CAMPAIGN_CATALOG.find(c => c.type === type);
+}
+
+// ---------- Platform System ----------
+export const PLATFORM_CONFIG: Record<Platform, Partial<import("./types").PlatformConfig>> = {
+  pc: {
+    id: "pc",
+    name: "PC (Steam/Epic)",
+    installBase: 200, // millions
+    demographics: { hardcore: 0.8, casual: 0.4, indie: 0.9 },
+    marketShare: 0.25,
+    devCost: 1.0,
+    certificationDays: 0,
+    marketTrend: 0.1,
+  },
+  playstation: {
+    id: "playstation",
+    name: "PlayStation",
+    installBase: 120,
+    demographics: { hardcore: 0.9, casual: 0.6, indie: 0.5 },
+    marketShare: 0.25,
+    devCost: 1.3,
+    certificationDays: 7,
+    marketTrend: 0.0,
+  },
+  xbox: {
+    id: "xbox",
+    name: "Xbox",
+    installBase: 90,
+    demographics: { hardcore: 0.85, casual: 0.5, indie: 0.6 },
+    marketShare: 0.18,
+    devCost: 1.3,
+    certificationDays: 7,
+    marketTrend: 0.05,
+  },
+  nintendo: {
+    id: "nintendo",
+    name: "Nintendo Switch",
+    installBase: 140,
+    demographics: { hardcore: 0.4, casual: 0.95, indie: 0.7 },
+    marketShare: 0.22,
+    devCost: 1.2,
+    certificationDays: 5,
+    marketTrend: -0.05,
+  },
+  mobile: {
+    id: "mobile",
+    name: "Mobile (iOS/Android)",
+    installBase: 500,
+    demographics: { hardcore: 0.3, casual: 0.98, indie: 0.8 },
+    marketShare: 0.20,
+    devCost: 0.7,
+    certificationDays: 3,
+    marketTrend: 0.15,
+  },
+  vr: {
+    id: "vr",
+    name: "VR (Meta/Steam)",
+    installBase: 25,
+    demographics: { hardcore: 0.95, casual: 0.1, indie: 0.4 },
+    marketShare: 0.02,
+    devCost: 1.8,
+    certificationDays: 10,
+    marketTrend: 0.20,
+  },
+};
+
+export function getPlatformConfig(platform: Platform): import("./types").PlatformConfig {
+  const base = PLATFORM_CONFIG[platform];
+  return base as import("./types").PlatformConfig;
+}
+
+// Platform viability by era (true = platform exists/is viable in this era)
+export const PLATFORM_ERA_AVAILABILITY: Record<TechEra, Partial<Record<Platform, boolean>>> = {
+  "16bit": { pc: false, playstation: false, xbox: false, nintendo: true, mobile: false, vr: false },
+  "early-3d": { pc: true, playstation: true, xbox: false, nintendo: true, mobile: false, vr: false },
+  "hd-online": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: false },
+  "mobile-rise": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: false },
+  "live-service": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
+  "streaming": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
+  "ai-tools": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
+};
+
+export function platformsAvailableInEra(era: TechEra): Platform[] {
+  return (Object.keys(PLATFORM_ERA_AVAILABILITY[era] ?? {}) as Platform[]).filter(
+    p => PLATFORM_ERA_AVAILABILITY[era]?.[p]
+  );
+}

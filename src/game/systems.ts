@@ -4,13 +4,13 @@
 
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
-  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage, ProjectWeekReport,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage, ProjectWeekReport, Platform,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
   FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
-  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG,
+  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra,
 } from "./data";
 import type { ProjectFeature } from "./types";
 
@@ -73,7 +73,7 @@ export function genGameTitle(rng: RngCtx): string {
 }
 
 export function genProject(rng: RngCtx, week: number, opts: {
-  ownerStudioId: string; era: string; genre?: Genre; scope?: ScopeTier; publisherId?: string | null;
+  ownerStudioId: string; era: string; genre?: Genre; scope?: ScopeTier; publisherId?: string | null; platforms?: Platform[];
 }): Project {
   const scope = opts.scope ?? rng.pick(["small","medium","large"] as ScopeTier[]);
   const genre = opts.genre ?? rng.pick(GENRES);
@@ -90,6 +90,26 @@ export function genProject(rng: RngCtx, week: number, opts: {
     researchWeeks: 0,
     researchCost: 0,
   }));
+  
+  // Platform selection: allow explicit project choice, otherwise choose a default viable mix.
+  const availablePlatforms = platformsAvailableInEra(opts.era as any);
+  const selectedPlatforms: Platform[] = [];
+  if (opts.platforms?.length) {
+    selectedPlatforms.push(...opts.platforms.filter((pl) => availablePlatforms.includes(pl)));
+  }
+  if (selectedPlatforms.length === 0) {
+      if (availablePlatforms.includes("pc")) selectedPlatforms.push("pc");
+      else if (availablePlatforms.length) selectedPlatforms.push(availablePlatforms[0]);
+      else selectedPlatforms.push("pc");
+      const secondary = availablePlatforms.filter((p) => p !== selectedPlatforms[0]);
+      if (secondary.length > 0) {
+        if (scope === "small" && availablePlatforms.includes("mobile") && rng.chance(0.4)) {
+          selectedPlatforms.push("mobile");
+        } else {
+          selectedPlatforms.push(rng.pick(secondary));
+        }
+      }
+    }
   return {
     id: uid("proj"),
     title: genGameTitle(rng),
@@ -115,6 +135,8 @@ export function genProject(rng: RngCtx, week: number, opts: {
     scheduledReleaseWeek: null,
     marketingPlan: [],
     preLaunchHype: 0,
+    campaigns: [],
+    selectedPlatforms,
   };
 }
 
@@ -144,6 +166,18 @@ function projectFeatureStats(p: Project) {
   };
 }
 
+function platformDevelopmentPenalty(p: Project): number {
+  if (!p.selectedPlatforms?.length) return 1;
+  const avgDevCost = p.selectedPlatforms.reduce((sum, platform) => sum + getPlatformConfig(platform).devCost, 0) / p.selectedPlatforms.length;
+  return clamp(avgDevCost, 0.8, 2.0);
+}
+
+function platformCertificationFactor(p: Project): number {
+  if (!p.selectedPlatforms?.length) return 1;
+  const avgCertification = p.selectedPlatforms.reduce((sum, platform) => sum + getPlatformConfig(platform).certificationDays, 0) / p.selectedPlatforms.length;
+  return 1 + (avgCertification / 14);
+}
+
 function projectedReviewScore(s: GameState, p: Project): number | null {
   if (p.reviewScore != null) return p.reviewScore;
 
@@ -167,7 +201,11 @@ function projectedReviewScore(s: GameState, p: Project): number | null {
 
   if (p.ownerStudioId === s.player.id) {
     const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
-    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.05;
+    // Identity STRONGLY influences review scores (up to ±15 points)
+    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.15;
+    // Opposing identity tags reduce score (if we're "buggy-ambitious", "polished" hurts us)
+    if (p.identityTags.includes("polished") && s.player.identityVector["buggy-ambitious"] > 30) score -= 8;
+    if (p.identityTags.includes("experimental") && s.player.identityVector["reliable-rpg"] > 40) score -= 6;
   }
 
   return clamp(Math.round(score), 1, 100);
@@ -207,7 +245,7 @@ function reportBlockedProject(s: GameState, p: Project, blockedReason: string, t
 
 // ---------- 1. Tech-era system (yearly) ----------
 
-export function techEraSystem(s: GameState, _ctx: SysCtx) {
+export function techEraSystem(s: GameState, ctx: SysCtx) {
   const year = currentYear(s);
   let target = s.market.era;
   for (const e of ERA_TIMELINE) if (year >= e.startYear) target = e.era;
@@ -223,6 +261,14 @@ export function techEraSystem(s: GameState, _ctx: SysCtx) {
     s.market.genreDemand = next;
   }
   if (s.week % 52 === 0 && s.week > 0) s.market.yearsSinceEraShift += 1;
+  
+  // Genre demand volatility: semi-annual random walk (+/- 5% per cycle)
+  if (s.week % 26 === 0 && s.week > 0) {
+    for (const g of GENRES) {
+      const drift = ctx.rng.gauss(0, 0.04);
+      s.market.genreDemand[g] = clamp(s.market.genreDemand[g] + drift, 0.5, 1.8);
+    }
+  }
 }
 
 // ---------- 2. Staff system ----------
@@ -240,7 +286,18 @@ export function staffSystem(s: GameState, ctx: SysCtx) {
     }
     // Yearly skill drift toward goal
     if (s.week % 52 === 0 && s.week > 0) {
-      st.skills[st.goal] = clamp(st.skills[st.goal] + ctx.rng.int(1, 4), 0, 99);
+      const baseGrowth = ctx.rng.int(1, 4);
+      // Mentorship bonus: if senior+ with junior on same project, both grow faster
+      let mentorshipBonus = 1;
+      if ((st.role === "senior" || st.role === "lead") && st.assignedProjectId) {
+        const juniors = s.staff.filter(o => 
+          o.assignedProjectId === st.assignedProjectId && 
+          (o.role === "junior" || o.role === "mid") &&
+          o.id !== st.id
+        );
+        if (juniors.length > 0) mentorshipBonus = 1.5;
+      }
+      st.skills[st.goal] = clamp(st.skills[st.goal] + Math.round(baseGrowth * mentorshipBonus), 0, 99);
     }
     // Quit checks
     if (st.burnout > 85 && ctx.rng.chance(0.05)) {
@@ -252,6 +309,24 @@ export function staffSystem(s: GameState, ctx: SysCtx) {
       // Contract ended; not auto-renewed
       // (keep them: simpler v1 — auto-renew on same terms)
       st.contractEndWeek = s.week + 52;
+    }
+    
+    // Quarterly poaching checks: high-rep staff get offers from competitors
+    if (s.week % 13 === 0 && s.week > 0 && st.role !== "director") {
+      const staffQuality = Object.values(st.skills).reduce((a, b) => a + b) / 6;
+      const poachedChance = (st.burnout / 100) * (staffQuality / 70) * 0.15;
+      if (ctx.rng.chance(poachedChance)) {
+        // Loyalty check: stay or jump?
+        if (st.loyalty < 40 + ctx.rng.int(-15, 15)) {
+          st.assignedProjectId = null;
+          st.loyalty = clamp(st.loyalty - 20, 0, 100);
+          log(s, "fire", `${st.name} accepted a job offer elsewhere (loyalty ${Math.round(st.loyalty)}).`);
+        } else {
+          st.mood = clamp(st.mood + 5, 0, 100);
+          st.loyalty = clamp(st.loyalty + 10, 0, 100);
+          log(s, "info", `${st.name} received a job offer but stayed loyal (+10 loyalty).`);
+        }
+      }
     }
   }
 }
@@ -278,6 +353,9 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     // Compute weekly progress as weighted skill sum scaled by budget
     let staffWeekContribution = 0;
     let qualitySum = 0;
+    // Track mentorship opportunities
+    const seniors = team.filter(st => st.role === "senior" || st.role === "lead");
+    const juniors = team.filter(st => st.role === "junior" || st.role === "mid");
     for (const st of team) {
       const eff = (1 - st.burnout / 200) * (0.6 + st.traits.efficiency / 200);
       let contrib = 0;
@@ -288,6 +366,10 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
         contrib += w * (st.skills[d] / 60) * eff;
         qual += w * (st.skills[d] * 0.6 + st.traits.creativity * 0.4);
       }
+      // Mentorship active bonus: juniors with seniors on team get +20% progress
+      if (juniors.includes(st) && seniors.length > 0) {
+        contrib *= 1.2;
+      }
       staffWeekContribution += contrib;
       qualitySum += qual;
       p.budget += st.salary;
@@ -295,12 +377,19 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
 
     // Required work scales with feature complexity (only kept/researched features count toward work).
     const { keptFeatures, researchedFeatures, pendingResearchFeatures, complexityLoad, complexityMultiplier } = projectFeatureStats(p);
+    const platformPenalty = platformDevelopmentPenalty(p);
+    const certificationFactor = p.stage === "cert" ? platformCertificationFactor(p) : 1;
 
     // Apply ~3.5x speed boost vs old formula so progress is visible per week.
-    const progressDelta = (staffWeekContribution * 4.5) / (budgetWeeks * complexityMultiplier);
+    const progressDelta = (staffWeekContribution * 4.5) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    const qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
+    let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
+    // Trait effects: high creativity boosts quality, high ego causes friction
+    const avgCreativity = team.reduce((sum, st) => sum + st.traits.creativity, 0) / Math.max(1, team.length);
+    const avgEgo = team.reduce((sum, st) => sum + st.traits.ego, 0) / Math.max(1, team.length);
+    qualityDelta *= (0.8 + avgCreativity / 250); // +5% quality at avg creativity (55)
+    if (avgEgo > 70) qualityDelta *= 0.95; // High ego teams argue, quality -5%
     p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
 
     // Advance research on in-progress features (production+ stages only)
@@ -409,6 +498,52 @@ export function releaseSystem(s: GameState, _ctx: SysCtx) {
   }
 }
 
+// ---------- 3c. Marketing campaign system ----------
+// Processes active campaigns and calculates their hype contribution
+export function marketingCampaignSystem(s: GameState, ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage === "cancelled" || p.stage === "launched" || p.stage === "postlaunch") continue;
+    
+    for (const camp of p.campaigns) {
+      if (!camp.active) continue;
+      
+      // Check if campaign duration expired
+      const weeksElapsed = s.week - camp.launchedWeek;
+      if (weeksElapsed >= camp.durationWeeks) {
+        camp.active = false;
+        continue;
+      }
+      
+      // Calculate campaign effectiveness based on genre and identity fit
+      const def = getCampaignDef(camp.type);
+      if (!def) continue;
+      
+      let effectiveness = 0.4; // base 0.4 (40% of budget converted to hype)
+      
+      // Genre bonus: up to +50% effectiveness
+      effectiveness += (def.genreBonus[p.genre] ?? 0) * 0.5;
+      
+      // Identity bonus: studio identity affecting campaign fit
+      for (const tag of Object.keys(def.identityBonus) as IdentityTag[]) {
+        const studioIdentityStrength = (s.player.identityVector[tag] ?? 0) / 100; // 0..1
+        effectiveness += studioIdentityStrength * (def.identityBonus[tag] ?? 0) * 0.3;
+      }
+      
+      // Randomness: ±15% variance
+      effectiveness *= (0.85 + ctx.rng.next() * 0.3);
+      effectiveness = clamp(effectiveness, 0.1, 1.0);
+      
+      camp.effectiveness = effectiveness;
+      
+      // Calculate weekly hype gain (total budget / duration weeks * effectiveness)
+      const weeklyHypeGain = (camp.budget / camp.durationWeeks / 1000) * effectiveness;
+      camp.hypeGenerated += weeklyHypeGain;
+      p.preLaunchHype = clamp(p.preLaunchHype + weeklyHypeGain, 0, 100);
+    }
+  }
+}
+
 // ---------- 4. Finance system ----------
 
 export function financeSystem(s: GameState, _ctx: SysCtx) {
@@ -474,7 +609,26 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   // Marketing has diminishing returns but a meaningful floor
   const marketingMult = 1 + Math.log10(1 + marketing / 5000) * 0.55;
   const wordOfMouth = 0.6 + review * 0.9; // good reviews extend the tail
-  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype;
+  
+  // Platform multiplier: sum of install bases weighted by platform fit
+  let platformMultiplier = 0;
+  for (const platform of p.selectedPlatforms) {
+    const config = getPlatformConfig(platform);
+    // Platform fit based on genre and demographics
+    let platformFit = 0.5; // base fit
+    if (p.genre === "rpg" || p.genre === "strategy") platformFit += config.demographics.hardcore * 0.3;
+    if (p.genre === "puzzle" || p.genre === "sim") platformFit += config.demographics.casual * 0.3;
+    if (p.genre === "narrative" || p.genre === "horror") platformFit += config.demographics.indie * 0.2;
+    platformFit = clamp(platformFit, 0.1, 1.0);
+    
+    // Install base contribution (normalized to PC baseline)
+    const installBaseContribution = (config.installBase / 200) * platformFit;
+    platformMultiplier += installBaseContribution;
+  }
+  // Normalize platform multiplier (PC-only = 1.0, multi-platform scales up)
+  platformMultiplier = Math.max(0.5, platformMultiplier);
+  
+  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier;
   const t = weeksSinceLaunchOverride ?? p.weeksSinceLaunch;
   // Slow decay (half-life ~22 weeks for great games, ~14 for poor) — long tail
   const halfLife = 14 + wordOfMouth * 14; // 14..28 weeks
