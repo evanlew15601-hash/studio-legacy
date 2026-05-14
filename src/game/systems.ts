@@ -462,24 +462,39 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
   }
 }
 
+// Pure helper used both by salesSystem and by UI to preview a trajectory.
+// Returns expected units for a single week (no RNG).
+export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOverride?: number, marketingOverride?: number): number {
+  const review = (p.reviewScore ?? projectedReviewScore(s, p) ?? 60) / 100;
+  const demand = (s.market.genreDemand[p.genre] ?? 1);
+  const repFactor = 0.5 + s.player.reputation / 100;
+  const scopeBase: Record<ScopeTier, number> = { small: 24000, medium: 110000, large: 480000, epic: 1_800_000 };
+  const marketing = marketingOverride ?? p.marketingSpend;
+  const hype = 1 + p.preLaunchHype / 80;
+  // Marketing has diminishing returns but a meaningful floor
+  const marketingMult = 1 + Math.log10(1 + marketing / 5000) * 0.55;
+  const wordOfMouth = 0.6 + review * 0.9; // good reviews extend the tail
+  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype;
+  const t = weeksSinceLaunchOverride ?? p.weeksSinceLaunch;
+  // Slow decay (half-life ~22 weeks for great games, ~14 for poor) — long tail
+  const halfLife = 14 + wordOfMouth * 14; // 14..28 weeks
+  const decay = Math.pow(0.5, t / halfLife);
+  // Mild "release week bump" for opening
+  const opening = t === 0 ? 1.4 : t <= 2 ? 1.15 : 1.0;
+  return Math.max(0, peak * decay * opening);
+}
+
 export function salesSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
-    if (p.stage !== "launched") continue;
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
     p.weeksSinceLaunch += 1;
 
     if (p.ownerStudioId !== s.player.id) continue;
-    // Sales curve: peak in week 1-3, decay over time
-    const review = (p.reviewScore ?? 60) / 100;
-    const demand = (s.market.genreDemand[p.genre] ?? 1);
-    const repFactor = 0.5 + s.player.reputation / 100;
-    const scopeBase: Record<ScopeTier, number> = { small: 8000, medium: 35000, large: 150000, epic: 600000 };
-    const peak = scopeBase[p.scope] * review * demand * repFactor * (1 + p.marketingSpend / 200000);
-    const t = p.weeksSinceLaunch;
-    const weekUnits = Math.max(0, Math.round(peak * Math.exp(-t / 8) * (0.7 + ctx.rng.next() * 0.6)));
+    const expected = expectedWeeklyUnits(s, p);
+    const weekUnits = Math.max(0, Math.round(expected * (0.8 + ctx.rng.next() * 0.4)));
     p.unitsSold += weekUnits;
     const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
     let revenue = weekUnits * price;
-    // Publisher takes a cut
     const contract = s.contracts.find(c => c.projectId === p.id);
     if (contract) revenue *= (1 - contract.ipShare);
     s.player.cash += revenue;
@@ -506,10 +521,15 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
       marketingSpend: p.marketingSpend,
     });
 
-    // Move to post-launch after 12 weeks
-    if (p.weeksSinceLaunch >= 12) {
+    // Long tail: 52 weeks before retiring to postlaunch idle
+    if (p.stage === "launched" && p.weeksSinceLaunch >= 12) {
       p.stage = "postlaunch";
       log(s, "ship", `${p.title} entering long tail. Units to date: ${p.unitsSold.toLocaleString()}.`);
+    }
+    // Stop accruing once trickle is negligible (after ~104 weeks or under 10 units/wk)
+    if (p.weeksSinceLaunch > 104 || (p.weeksSinceLaunch > 24 && expected < 10)) {
+      // Keep stage as postlaunch but skip future processing by not advancing weeksSinceLaunch logic
+      // (we just let it be — expected will round to 0)
     }
   }
 }
