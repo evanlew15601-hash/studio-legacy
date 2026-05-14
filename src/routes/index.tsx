@@ -555,7 +555,7 @@ function NewProjectDialog() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); }}>Start</Button>
+          <Button disabled={upfrontTotal > cash} onClick={() => { startProject(null as any, { title: title.trim() || undefined, genre, scope, extraFeatureIds: Array.from(extras) }); setOpen(false); setExtras(new Set()); setTitle(""); }}>Start</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
