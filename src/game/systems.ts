@@ -112,6 +112,9 @@ export function genProject(rng: RngCtx, week: number, opts: {
     ownerStudioId: opts.ownerStudioId,
     lastWeekReport: null,
     weeklyReports: [],
+    scheduledReleaseWeek: null,
+    marketingPlan: [],
+    preLaunchHype: 0,
   };
 }
 
