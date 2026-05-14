@@ -291,6 +291,7 @@ function ProjectsTab() {
 
                   <div className="flex flex-wrap gap-2 lg:justify-end">
                     {canManageFeatures && <FeaturesDialog projectId={p.id} />}
+                    {canMarket && <ReleaseDialog projectId={p.id} />}
                     {canMarket && (
                       <div className="flex flex-wrap gap-1">
                         {[5000, 20000, 50000].map((amount) => (
