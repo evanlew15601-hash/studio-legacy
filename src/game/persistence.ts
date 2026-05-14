@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 3;
+export const CURRENT_SCHEMA = 4;
 
 type Migration = (s: any) => any;
 const MIGRATIONS: Record<number, Migration> = {
