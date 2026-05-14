@@ -530,17 +530,18 @@ function ReleaseDialog({ projectId }: { projectId: string }) {
   const totalMarketing = (launched ? 0 : preLaunchSpend) + weeklyMarketing * weeksToPreview;
 
   function commit() {
+    if (!p) return;
+    const proj = p;
     if (!launched) {
-      scheduleRelease(p.id, releaseWeek);
-      if (preLaunchSpend > 0) spendOnMarketing(p.id, preLaunchSpend);
+      scheduleRelease(proj.id, releaseWeek);
+      if (preLaunchSpend > 0) spendOnMarketing(proj.id, preLaunchSpend);
     }
-    // Build a marketing plan: weekly drip starting at release week
     const startAt = launched ? state.week + 1 : releaseWeek;
     const plan: { week: number; amount: number }[] = [];
     if (weeklyMarketing > 0) {
       for (let i = 0; i < weeksToPreview; i++) plan.push({ week: startAt + i, amount: weeklyMarketing });
     }
-    setMarketingPlan(p.id, plan);
+    setMarketingPlan(proj.id, plan);
     setOpen(false);
   }
 
