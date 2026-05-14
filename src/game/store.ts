@@ -21,6 +21,8 @@ interface Store {
   hireStaff: (role?: any) => void;
   fireStaff: (staffId: string) => void;
   spendOnMarketing: (projectId: string, amount: number) => void;
+  scheduleRelease: (projectId: string, absoluteWeek: number | null) => void;
+  setMarketingPlan: (projectId: string, plan: { week: number; amount: number }[]) => void;
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
