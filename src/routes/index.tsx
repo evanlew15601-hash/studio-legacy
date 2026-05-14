@@ -480,6 +480,7 @@ function NewProjectDialog() {
   const [open, setOpen] = useState(false);
   const [genre, setGenre] = useState<Genre>("rpg");
   const [scope, setScope] = useState<ScopeTier>("small");
+  const [title, setTitle] = useState<string>("");
   const [extras, setExtras] = useState<Set<string>>(new Set());
 
   const baseDefs = baseFeaturesFor(genre, scope, era);
