@@ -83,20 +83,22 @@ export const ERA_GENRE_BIAS: Record<TechEra, Partial<Record<Genre, number>>> = {
 
 // Stage-level discipline weights (what work matters most at each stage)
 export const STAGE_DISCIPLINE_WEIGHT: Record<string, Partial<Record<Discipline, number>>> = {
-  concept:    { design: 0.6, writing: 0.3, prod: 0.1 },
-  prototype:  { design: 0.4, prog: 0.4, art: 0.2 },
-  preprod:    { design: 0.3, prod: 0.3, art: 0.2, prog: 0.2 },
-  production: { prog: 0.35, art: 0.3, design: 0.15, audio: 0.1, writing: 0.1 },
-  polish:     { prog: 0.3, art: 0.3, audio: 0.2, design: 0.2 },
-  cert:       { prod: 0.6, prog: 0.4 },
+  concept:    { design: 0.5, writing: 0.2, prod: 0.15, marketing: 0.1, leadership: 0.05 },
+  prototype:  { design: 0.3, prog: 0.3, art: 0.2, hardware: 0.1, leadership: 0.1 },
+  preprod:    { design: 0.25, prog: 0.25, art: 0.15, prod: 0.15, qa: 0.1, leadership: 0.1 },
+  production: { prog: 0.3, art: 0.25, design: 0.15, audio: 0.1, writing: 0.08, qa: 0.07, marketing: 0.05 },
+  alpha:      { prog: 0.3, qa: 0.25, hardware: 0.15, leadership: 0.1, prod: 0.1, art: 0.1 },
+  beta:       { qa: 0.35, prog: 0.25, leadership: 0.15, marketing: 0.1, prod: 0.1, art: 0.05 },
+  polish:     { prog: 0.2, art: 0.25, qa: 0.25, audio: 0.1, design: 0.1, marketing: 0.05, prod: 0.05 },
+  cert:       { prod: 0.5, qa: 0.4, leadership: 0.1 },
 };
 
 // Required staff-weeks per scope tier per stage (approx; multiplied by stage weight per discipline).
 export const STAGE_WORK_BUDGET: Record<string, Record<string, number>> = {
-  small:  { concept: 2,  prototype: 6,  preprod: 6,  production: 30,  polish: 12, cert: 4  },
-  medium: { concept: 4,  prototype: 10, preprod: 12, production: 70,  polish: 20, cert: 6  },
-  large:  { concept: 6,  prototype: 14, preprod: 20, production: 130, polish: 35, cert: 8  },
-  epic:   { concept: 10, prototype: 24, preprod: 36, production: 220, polish: 60, cert: 12 },
+  small:  { concept: 2,  prototype: 6,  preprod: 6,  production: 30, alpha: 10, beta: 8, polish: 12, cert: 4  },
+  medium: { concept: 4,  prototype: 10, preprod: 12, production: 70, alpha: 18, beta: 14, polish: 20, cert: 6  },
+  large:  { concept: 6,  prototype: 14, preprod: 20, production: 130, alpha: 30, beta: 22, polish: 35, cert: 8  },
+  epic:   { concept: 10, prototype: 24, preprod: 36, production: 220, alpha: 50, beta: 32, polish: 60, cert: 12 },
 };
 
 export const SCOPE_FEATURE_COUNT: Record<string, number> = { small: 4, medium: 8, large: 14, epic: 22 };

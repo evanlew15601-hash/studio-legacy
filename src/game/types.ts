@@ -1,8 +1,8 @@
 // Domain types for the game-dev studio sim.
 // All state mutations flow through commands.ts; systems read/write this shape.
 
-export type Discipline = "design" | "prog" | "art" | "writing" | "audio" | "prod";
-export const DISCIPLINES: Discipline[] = ["design", "prog", "art", "writing", "audio", "prod"];
+export type Discipline = "design" | "prog" | "art" | "writing" | "audio" | "prod" | "qa" | "marketing" | "leadership" | "hardware";
+export const DISCIPLINES: Discipline[] = ["design", "prog", "art", "writing", "audio", "prod", "qa", "marketing", "leadership", "hardware"];
 
 export type Skills = Record<Discipline, number>; // 0..100
 
@@ -12,6 +12,11 @@ export interface Traits {
   creativity: number;   // 0..100
   efficiency: number;   // 0..100
   burnoutTol: number;   // 0..100
+  reliability: number;  // 0..100
+  collaboration: number;// 0..100
+  ambition: number;     // 0..100
+  learningRate: number; // 0..100
+  burnoutResistance: number; // 0..100
 }
 
 export type StaffRole = "junior" | "mid" | "senior" | "lead" | "director";
@@ -81,10 +86,10 @@ export interface FeatureDef {
 
 export type ProjectStage =
   | "concept" | "prototype" | "preprod" | "production"
-  | "polish" | "cert" | "launched" | "postlaunch" | "cancelled";
+  | "alpha" | "beta" | "polish" | "cert" | "launched" | "postlaunch" | "cancelled";
 
 export const PIPELINE: ProjectStage[] = [
-  "concept", "prototype", "preprod", "production", "polish", "cert", "launched", "postlaunch",
+  "concept", "prototype", "preprod", "production", "alpha", "beta", "polish", "cert", "launched", "postlaunch",
 ];
 
 export type Genre =
@@ -125,6 +130,10 @@ export interface Project {
   preLaunchHype: number; // 0..100 from pre-launch marketing campaigns
   campaigns: MarketingCampaign[]; // strategic campaigns (not just spending)
   selectedPlatforms: Platform[]; // platforms this game targets
+  bugCount: number;
+  technicalDebt: number;
+  qaInvestment: number;
+  engineStability: number; // 0..100
 }
 
 export type MarketingCampaignType =

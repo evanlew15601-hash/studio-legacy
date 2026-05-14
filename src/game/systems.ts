@@ -20,8 +20,10 @@ const REVIEW_STAGE_WEIGHTS: Record<ProjectStage, number> = {
   concept: 0.05,
   prototype: 0.1,
   preprod: 0.1,
-  production: 0.4,
-  polish: 0.25,
+  production: 0.25,
+  alpha: 0.1,
+  beta: 0.1,
+  polish: 0.2,
   cert: 0.1,
   launched: 0,
   postlaunch: 0,
@@ -32,7 +34,7 @@ const REVIEW_STAGE_WEIGHTS: Record<ProjectStage, number> = {
 
 const STAGE_NAMES_LC: Record<ProjectStage, string> = {
   concept: "concept", prototype: "prototype", preprod: "pre-production",
-  production: "production", polish: "polish", cert: "certification",
+  production: "production", alpha: "alpha", beta: "beta", polish: "polish", cert: "certification",
   launched: "launched", postlaunch: "post-launch", cancelled: "cancelled",
 };
 
@@ -56,6 +58,11 @@ export function genStaff(rng: RngCtx, week: number, role: StaffRole = "junior", 
       creativity: clamp(rng.gauss(55, 20), 0, 100),
       efficiency: clamp(rng.gauss(55, 18), 0, 100),
       burnoutTol: clamp(rng.gauss(55, 20), 0, 100),
+      reliability: clamp(rng.gauss(55, 18), 0, 100),
+      collaboration: clamp(rng.gauss(55, 20), 0, 100),
+      ambition: clamp(rng.gauss(50, 22), 0, 100),
+      learningRate: clamp(rng.gauss(50, 18), 0, 100),
+      burnoutResistance: clamp(rng.gauss(50, 18), 0, 100),
     },
     salary: Math.round(salaryByRole[role] * (0.8 + rng.next() * 0.5)),
     mood: 70,
@@ -137,6 +144,10 @@ export function genProject(rng: RngCtx, week: number, opts: {
     preLaunchHype: 0,
     campaigns: [],
     selectedPlatforms,
+    bugCount: Math.round(rng.gauss(7, 4)),
+    technicalDebt: Math.round(rng.gauss(5, 3)),
+    qaInvestment: 0,
+    engineStability: 50 + rng.int(0, 20),
   };
 }
 
@@ -198,6 +209,8 @@ function projectedReviewScore(s: GameState, p: Project): number | null {
   const featureQuality = researchedFeatures.reduce((sum, feature) => sum + feature.qualityBonus, 0);
   score += Math.min(25, featureQuality * 0.4);
   score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
+  score -= Math.min(20, p.bugCount * 0.15 + p.technicalDebt * 0.12);
+  score += Math.min(10, p.engineStability / 15);
 
   if (p.ownerStudioId === s.player.id) {
     const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
@@ -390,6 +403,22 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const avgEgo = team.reduce((sum, st) => sum + st.traits.ego, 0) / Math.max(1, team.length);
     qualityDelta *= (0.8 + avgCreativity / 250); // +5% quality at avg creativity (55)
     if (avgEgo > 70) qualityDelta *= 0.95; // High ego teams argue, quality -5%
+
+    // QA and feature churn affect bug pressure and quality.
+    const qaFocus = stageWeights.qa ?? 0;
+    const bugPressure = Math.max(0, 1 - qaFocus) * 0.15 + Math.max(0, p.technicalDebt / 100) * 0.1;
+    const bugDelta = progressDelta * (0.6 + bugPressure * 0.8);
+    p.bugCount = clamp(p.bugCount + bugDelta * (p.stage === "beta" ? 0.6 : p.stage === "polish" || p.stage === "cert" ? -0.25 : 0.2), 0, 150);
+
+    if (p.stage === "alpha" || p.stage === "beta") {
+      qualityDelta *= 0.95;
+      p.technicalDebt = clamp(p.technicalDebt + Math.max(0, 0.5 - qaFocus) * 1.2, 0, 100);
+    }
+    if (p.stage === "polish" || p.stage === "cert") {
+      qualityDelta *= 1.05;
+      p.technicalDebt = clamp(p.technicalDebt - qaFocus * 0.7, 0, 100);
+    }
+
     p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
 
     // Advance research on in-progress features (production+ stages only)
