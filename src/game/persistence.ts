@@ -36,6 +36,15 @@ const MIGRATIONS: Record<number, Migration> = {
     s.schemaVersion = 3;
     return s;
   },
+  3: (s: any) => {
+    for (const p of s.projects ?? []) {
+      p.scheduledReleaseWeek ??= null;
+      p.marketingPlan ??= [];
+      p.preLaunchHype ??= 0;
+    }
+    s.schemaVersion = 4;
+    return s;
+  },
 };
 
 export function migrate(state: any): GameState {
