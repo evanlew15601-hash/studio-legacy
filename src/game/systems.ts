@@ -346,17 +346,65 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
       const idx = PIPELINE.indexOf(p.stage);
       const next = PIPELINE[idx + 1];
       if (next === "launched") {
+        // Honor scheduled release week — hold at cert until window arrives
+        if (p.scheduledReleaseWeek != null && p.scheduledReleaseWeek > s.week) {
+          p.stageProgress = 1;
+          // Keep polishing: tiny extra quality each week of hold
+          p.stageQuality.polish = clamp(p.stageQuality.polish + 0.5, 0, 100);
+          continue;
+        }
         // Cut any unresearched features at launch (count as scope cuts)
         for (const f of p.plannedFeatures) {
           if (!f.researched && !p.cutFeatureIds.includes(f.id)) p.cutFeatureIds.push(f.id);
         }
         p.stage = "launched";
         p.stageProgress = 0;
+        log(s, "ship", `${p.title} launched.`);
       } else if (next) {
         log(s, "info", `${p.title} advanced to ${STAGE_NAMES_LC[next]}.`);
         p.stage = next;
         p.stageProgress = 0;
       }
+    }
+  }
+}
+
+// ---------- 3b. Release scheduling system ----------
+// Processes marketingPlan entries (pre and post launch) and forces launch when scheduled week arrives.
+export function releaseSystem(s: GameState, _ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage === "cancelled") continue;
+
+    // Spend any marketing scheduled for this week
+    for (const entry of p.marketingPlan) {
+      if (entry.spent) continue;
+      if (entry.week !== s.week) continue;
+      const amount = Math.min(entry.amount, Math.max(0, s.player.cash));
+      if (amount <= 0) { entry.spent = true; continue; }
+      s.player.cash -= amount;
+      p.marketingSpend += amount;
+      entry.spent = true;
+      // Pre-launch spending builds hype (anticipation)
+      if (p.stage !== "launched" && p.stage !== "postlaunch") {
+        p.preLaunchHype = clamp(p.preLaunchHype + amount / 4000, 0, 100);
+      }
+      log(s, "info", `Marketing spend $${amount.toLocaleString()} on ${p.title}.`);
+    }
+
+    // Force-launch when window arrives if held at cert
+    if (
+      p.stage === "cert" &&
+      p.stageProgress >= 1 &&
+      p.scheduledReleaseWeek != null &&
+      s.week >= p.scheduledReleaseWeek
+    ) {
+      for (const f of p.plannedFeatures) {
+        if (!f.researched && !p.cutFeatureIds.includes(f.id)) p.cutFeatureIds.push(f.id);
+      }
+      p.stage = "launched";
+      p.stageProgress = 0;
+      log(s, "ship", `${p.title} launched on schedule.`);
     }
   }
 }
