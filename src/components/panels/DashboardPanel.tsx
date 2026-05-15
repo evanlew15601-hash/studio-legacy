@@ -1,0 +1,78 @@
+import { useGame } from "@/game/store";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Link } from "@tanstack/react-router";
+
+export function DashboardPanel() {
+  const state = useGame((s) => s.state)!;
+  const p = state.player;
+  const active = state.projects.filter((x) => x.ownerStudioId === p.id && x.stage !== "launched" && x.stage !== "postlaunch" && x.stage !== "cancelled");
+  const shipped = state.projects.filter((x) => p.shippedProjectIds.includes(x.id));
+  const burn = state.staff.reduce((a, s) => a + s.salary, 0) + p.weeklyOverhead;
+  const tags = Object.entries(p.identityVector).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const recentLog = state.log.slice(0, 10);
+
+  return (
+    <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 min-w-0">
+      <KpiCard label="Cash" value={`$${Math.round(p.cash).toLocaleString()}`} sub={`Burn $${burn.toLocaleString()}/wk`} />
+      <KpiCard label="Reputation" value={Math.round(p.reputation)} sub={<Progress value={p.reputation} className="mt-1.5 h-1.5" />} />
+      <KpiCard label="Staff" value={state.staff.length} sub={`${state.staff.filter((s) => s.assignedProjectId).length} assigned`} />
+      <KpiCard label="Projects" value={`${active.length}`} sub={`${shipped.length} shipped`} />
+
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Active projects</div>
+        {active.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No active projects. <Link to="/projects" className="underline">Start one →</Link></p>
+        ) : (
+          <ul className="text-sm divide-y divide-border">
+            {active.slice(0, 6).map((proj) => (
+              <li key={proj.id} className="py-2 flex items-center gap-3 min-w-0">
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium truncate">{proj.title}</div>
+                  <div className="text-xs text-muted-foreground truncate">{proj.genre} · {proj.scope} · {proj.stage}</div>
+                </div>
+                <div className="w-32 shrink-0">
+                  <Progress value={proj.stageProgress * 100} className="h-1.5" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Identity</div>
+        {tags.length ? (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map(([t, v]) => <Badge key={t} variant="secondary">{t} · {v}</Badge>)}
+          </div>
+        ) : <p className="text-sm text-muted-foreground">Ship a few games to build identity.</p>}
+      </Card>
+
+      <Card className="p-4 md:col-span-4 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Recent activity</div>
+        <ul className="text-sm space-y-1 max-h-64 overflow-auto">
+          {recentLog.length === 0 && <li className="text-muted-foreground">No activity yet.</li>}
+          {recentLog.map((e, i) => (
+            <li key={i} className="flex gap-2 min-w-0">
+              <span className="text-muted-foreground shrink-0 font-mono text-xs w-10">w{e.week}</span>
+              <Badge variant="outline" className="text-[10px] shrink-0">{e.kind}</Badge>
+              <span className="break-words">{e.text}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function KpiCard({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+  return (
+    <Card className="p-4 min-w-0">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-2xl font-semibold mt-1 truncate">{value}</div>
+      {sub != null && <div className="text-xs text-muted-foreground mt-1 truncate">{sub}</div>}
+    </Card>
+  );
+}
