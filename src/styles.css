@@ -137,8 +137,14 @@
     border-color: var(--color-border);
   }
 
-  body {
+  html, body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    overflow-wrap: break-word;
+  }
+
+  /* Text safety: prevent long unbroken strings from blowing layouts */
+  p, span, div, td, th, li, h1, h2, h3, h4, h5, h6, label {
+    overflow-wrap: anywhere;
   }
 }

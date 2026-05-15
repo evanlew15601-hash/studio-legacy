@@ -9,12 +9,48 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as StaffRouteImport } from './routes/staff'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as NewGameRouteImport } from './routes/new-game'
+import { Route as MarketRouteImport } from './routes/market'
+import { Route as LogRouteImport } from './routes/log'
+import { Route as FinanceRouteImport } from './routes/finance'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
 
+const StaffRoute = StaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewGameRoute = NewGameRouteImport.update({
   id: '/new-game',
   path: '/new-game',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketRoute = MarketRouteImport.update({
+  id: '/market',
+  path: '/market',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LogRoute = LogRouteImport.update({
+  id: '/log',
+  path: '/log',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceRoute = FinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -25,37 +61,128 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/finance': typeof FinanceRoute
+  '/log': typeof LogRoute
+  '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/projects': typeof ProjectsRoute
+  '/staff': typeof StaffRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/finance': typeof FinanceRoute
+  '/log': typeof LogRoute
+  '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/projects': typeof ProjectsRoute
+  '/staff': typeof StaffRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
+  '/finance': typeof FinanceRoute
+  '/log': typeof LogRoute
+  '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/projects': typeof ProjectsRoute
+  '/staff': typeof StaffRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/new-game'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/finance'
+    | '/log'
+    | '/market'
+    | '/new-game'
+    | '/projects'
+    | '/staff'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/new-game'
-  id: '__root__' | '/' | '/new-game'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/finance'
+    | '/log'
+    | '/market'
+    | '/new-game'
+    | '/projects'
+    | '/staff'
+  id:
+    | '__root__'
+    | '/'
+    | '/dashboard'
+    | '/finance'
+    | '/log'
+    | '/market'
+    | '/new-game'
+    | '/projects'
+    | '/staff'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DashboardRoute: typeof DashboardRoute
+  FinanceRoute: typeof FinanceRoute
+  LogRoute: typeof LogRoute
+  MarketRoute: typeof MarketRoute
   NewGameRoute: typeof NewGameRoute
+  ProjectsRoute: typeof ProjectsRoute
+  StaffRoute: typeof StaffRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/staff': {
+      id: '/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/new-game': {
       id: '/new-game'
       path: '/new-game'
       fullPath: '/new-game'
       preLoaderRoute: typeof NewGameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/market': {
+      id: '/market'
+      path: '/market'
+      fullPath: '/market'
+      preLoaderRoute: typeof MarketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/log': {
+      id: '/log'
+      path: '/log'
+      fullPath: '/log'
+      preLoaderRoute: typeof LogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance': {
+      id: '/finance'
+      path: '/finance'
+      fullPath: '/finance'
+      preLoaderRoute: typeof FinanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -70,18 +197,14 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DashboardRoute: DashboardRoute,
+  FinanceRoute: FinanceRoute,
+  LogRoute: LogRoute,
+  MarketRoute: MarketRoute,
   NewGameRoute: NewGameRoute,
+  ProjectsRoute: ProjectsRoute,
+  StaffRoute: StaffRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
