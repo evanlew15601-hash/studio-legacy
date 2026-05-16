@@ -89,4 +89,9 @@ export const useGame = create<Store>((set, get) => ({
   scheduleRelease: (id, week) => set({ state: mutate(get().state, (s) => cmd.scheduleRelease(s, id, week)) }),
   setMarketingPlan: (id, plan) => set({ state: mutate(get().state, (s) => cmd.setMarketingPlan(s, id, plan)) }),
   launchCampaign: (id, type) => set({ state: mutate(get().state, (s) => cmd.launchCampaign(s, id, type)) }),
+  licenseEngine: (tid) => set({ state: mutate(get().state, (s) => cmd.licenseEngine(s, tid)) }),
+  buildProprietaryEngine: (tid, name) => set({ state: mutate(get().state, (s) => cmd.buildProprietaryEngine(s, tid, name)) }),
+  upgradeEngine: (id, kind) => set({ state: mutate(get().state, (s) => cmd.upgradeEngine(s, id, kind)) }),
+  assignEngine: (pid, eid) => set({ state: mutate(get().state, (s) => cmd.assignEngine(s, pid, eid)) }),
+  setPatchPolicy: (pid, pol) => set({ state: mutate(get().state, (s) => cmd.setPatchPolicy(s, pid, pol)) }),
 }));
