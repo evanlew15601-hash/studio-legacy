@@ -1,8 +1,8 @@
 // Player-issued commands. All UI mutations go through these.
 
-import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform } from "./types";
+import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra } from "./data";
 import { genStaff, genProject } from "./systems";
 
 export interface NewGameOptions {

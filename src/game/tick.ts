@@ -4,6 +4,7 @@ import {
   techEraSystem, staffSystem, projectPipelineSystem, financeSystem, reviewSystem,
   salesSystem, publisherSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
+  engineSystem, postLaunchPatchSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
@@ -16,11 +17,13 @@ export function tick(s: GameState): GameState {
   energyRefreshSystem(s, ctx);
   techEraSystem(s, ctx);
   staffSystem(s, ctx);
+  engineSystem(s, ctx);
   projectPipelineSystem(s, ctx);
   releaseSystem(s, ctx);
   marketingCampaignSystem(s, ctx);
   reviewSystem(s, ctx);
   salesSystem(s, ctx);
+  postLaunchPatchSystem(s, ctx);
   publisherSystem(s, ctx);
   aiStudioReleaseSystem(s, ctx);
   competitorLifecycleSystem(s, ctx);
