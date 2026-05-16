@@ -384,3 +384,77 @@ export function platformsAvailableInEra(era: TechEra): Platform[] {
     p => PLATFORM_ERA_AVAILABILITY[era]?.[p]
   );
 }
+
+// ---------- Engine catalog ----------
+// Licensable engines available to studios. Each entry is a TEMPLATE; licensing
+// creates a per-studio Engine instance with the same stats + license fee/royalty.
+export interface EngineTemplate {
+  id: string;
+  name: string;
+  capability: number;
+  stability: number;
+  tooling: number;
+  genreCompat: Partial<Record<Genre, number>>;
+  weeklyMaintenance: number;
+  licenseFee: number;
+  royaltyPct: number;
+  minEra: TechEra;
+}
+
+export const ENGINE_CATALOG: EngineTemplate[] = [
+  { id: "in_house_starter", name: "In-house Starter Engine", capability: 35, stability: 55, tooling: 45,
+    genreCompat: { puzzle: 0.05, platformer: 0.05 }, weeklyMaintenance: 0, licenseFee: 0, royaltyPct: 0, minEra: "16bit" },
+  { id: "boxworks_2d", name: "BoxWorks 2D", capability: 45, stability: 70, tooling: 65,
+    genreCompat: { puzzle: 0.15, platformer: 0.20, rpg: 0.05 }, weeklyMaintenance: 80, licenseFee: 8000, royaltyPct: 0.04, minEra: "16bit" },
+  { id: "voxel_pro", name: "VoxelPro Engine", capability: 60, stability: 50, tooling: 55,
+    genreCompat: { shooter: 0.15, racing: 0.10 }, weeklyMaintenance: 250, licenseFee: 35000, royaltyPct: 0.06, minEra: "early-3d" },
+  { id: "crystal_hd", name: "Crystal HD Engine", capability: 78, stability: 60, tooling: 65,
+    genreCompat: { rpg: 0.10, shooter: 0.10, action: 0.10 }, weeklyMaintenance: 600, licenseFee: 120000, royaltyPct: 0.07, minEra: "hd-online" },
+  { id: "swift_mobile", name: "SwiftMobile SDK", capability: 50, stability: 80, tooling: 80,
+    genreCompat: { puzzle: 0.20, sim: 0.10, "live-service": 0.10 }, weeklyMaintenance: 120, licenseFee: 20000, royaltyPct: 0.05, minEra: "mobile-rise" },
+  { id: "vanguard", name: "Vanguard AAA Engine", capability: 92, stability: 70, tooling: 78,
+    genreCompat: { shooter: 0.15, action: 0.12, "live-service": 0.10, rpg: 0.08 }, weeklyMaintenance: 1800, licenseFee: 450000, royaltyPct: 0.08, minEra: "live-service" },
+  { id: "neural_pipeline", name: "Neural Pipeline", capability: 85, stability: 75, tooling: 95,
+    genreCompat: { sim: 0.18, narrative: 0.15, rpg: 0.10 }, weeklyMaintenance: 900, licenseFee: 220000, royaltyPct: 0.06, minEra: "ai-tools" },
+];
+
+const ERA_ORDER_LIST = ["16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools"] as const;
+export function engineAvailableInEra(tpl: EngineTemplate, era: TechEra): boolean {
+  return ERA_ORDER_LIST.indexOf(era) >= ERA_ORDER_LIST.indexOf(tpl.minEra);
+}
+
+export function licensableEnginesForEra(era: TechEra): EngineTemplate[] {
+  return ENGINE_CATALOG.filter(t => engineAvailableInEra(t, era));
+}
+
+// Proprietary engine build estimate per tier
+export const PROPRIETARY_BUILD_TIERS: { id: string; label: string; cost: number; weeks: number; capability: number; stability: number; tooling: number }[] = [
+  { id: "basic",    label: "Basic in-house",   cost: 80000,   weeks: 16, capability: 50, stability: 40, tooling: 50 },
+  { id: "advanced", label: "Advanced in-house",cost: 350000,  weeks: 32, capability: 72, stability: 55, tooling: 65 },
+  { id: "ambitious",label: "Ambitious in-house",cost: 1200000,weeks: 52, capability: 90, stability: 50, tooling: 70 },
+];
+
+export function makeStarterEngine(id: string, ownerStudioId: string): Engine {
+  const tpl = ENGINE_CATALOG[0];
+  return {
+    id,
+    name: tpl.name,
+    ownerStudioId,
+    license: "proprietary",
+    capability: tpl.capability,
+    stability: tpl.stability,
+    tooling: tpl.tooling,
+    maturity: 60,
+    genreCompat: tpl.genreCompat,
+    weeklyMaintenance: tpl.weeklyMaintenance,
+    licenseFee: 0,
+    royaltyPct: 0,
+    minEra: tpl.minEra,
+    status: "ready",
+    buildProgress: 1,
+    buildCostRemaining: 0,
+    buildWeeksRemaining: 0,
+    upgrade: null,
+    retired: false,
+  };
+}
