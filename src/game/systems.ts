@@ -144,10 +144,15 @@ export function genProject(rng: RngCtx, week: number, opts: {
     preLaunchHype: 0,
     campaigns: [],
     selectedPlatforms,
-    bugCount: Math.round(rng.gauss(7, 4)),
+    bugCount: 0,
+    bugSeverity: { minor: 0, major: 0, critical: 0 },
     technicalDebt: Math.round(rng.gauss(5, 3)),
     qaInvestment: 0,
-    engineStability: 50 + rng.int(0, 20),
+    engineStability: 50,
+    engineId: null,
+    patchPolicy: "none",
+    refundsPaid: 0,
+    postLaunchPatchesShipped: 0,
   };
 }
 

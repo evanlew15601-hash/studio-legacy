@@ -70,6 +70,10 @@ export const ERA_TIMELINE: { era: TechEra; startYear: number }[] = [
   { era: "ai-tools",      startYear: 2024 },
 ];
 
+export const ERA_ORDER_INDEX: Record<TechEra, number> = {
+  "16bit": 0, "early-3d": 1, "hd-online": 2, "mobile-rise": 3, "live-service": 4, "streaming": 5, "ai-tools": 6,
+};
+
 // Per-era genre demand bias (multiplier centered on 1.0)
 export const ERA_GENRE_BIAS: Record<TechEra, Partial<Record<Genre, number>>> = {
   "16bit":        { platformer: 1.4, rpg: 1.2, puzzle: 1.2, shooter: 0.8, "live-service": 0.3 },
