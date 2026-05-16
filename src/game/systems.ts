@@ -398,22 +398,71 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const platformPenalty = platformDevelopmentPenalty(p);
     const certificationFactor = p.stage === "cert" ? platformCertificationFactor(p) : 1;
 
-    // Apply ~3.5x speed boost vs old formula so progress is visible per week.
-    const progressDelta = (staffWeekContribution * 4.5) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
+    // Engine effect on dev speed: better tooling + maturity speeds production.
+    const engine = p.engineId ? s.engines.find(e => e.id === p.engineId) ?? null : null;
+    const toolingMult = engine ? (0.7 + (engine.tooling * 0.6 + engine.maturity * 0.4) / 200) : 0.85;
+
+    const progressDelta = (staffWeekContribution * 4.5 * toolingMult) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
     let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
-    // Trait effects: high creativity boosts quality, high ego causes friction
+    // Engine capability acts as a soft ceiling for stage quality
+    if (engine) {
+      const ceiling = 40 + engine.capability * 0.6; // 40..100
+      if (p.stageQuality[p.stage] > ceiling - 10) qualityDelta *= 0.4;
+      const compatBonus = engine.genreCompat[p.genre] ?? 0;
+      qualityDelta *= 1 + compatBonus;
+    }
     const avgCreativity = team.reduce((sum, st) => sum + st.traits.creativity, 0) / Math.max(1, team.length);
     const avgEgo = team.reduce((sum, st) => sum + st.traits.ego, 0) / Math.max(1, team.length);
-    qualityDelta *= (0.8 + avgCreativity / 250); // +5% quality at avg creativity (55)
-    if (avgEgo > 70) qualityDelta *= 0.95; // High ego teams argue, quality -5%
+    qualityDelta *= (0.8 + avgCreativity / 250);
+    if (avgEgo > 70) qualityDelta *= 0.95;
 
-    // QA and feature churn affect bug pressure and quality.
+    // ---- BUG GENERATION ----
+    // Rushing pressure: team smaller than scope expects → more bugs.
+    const expectedTeam = p.scope === "small" ? 3 : p.scope === "medium" ? 6 : p.scope === "large" ? 10 : 16;
+    const rushing = Math.max(0, (expectedTeam - team.length) / expectedTeam); // 0..1
     const qaFocus = stageWeights.qa ?? 0;
-    const bugPressure = Math.max(0, 1 - qaFocus) * 0.15 + Math.max(0, p.technicalDebt / 100) * 0.1;
-    const bugDelta = progressDelta * (0.6 + bugPressure * 0.8);
-    p.bugCount = clamp(p.bugCount + bugDelta * (p.stage === "beta" ? 0.6 : p.stage === "polish" || p.stage === "cert" ? -0.25 : 0.2), 0, 150);
+    const engineStab = engine ? engine.stability / 100 : 0.4;
+    const engineMat = engine ? engine.maturity / 100 : 0.3;
+    const bugBase = 0.6
+      + (1 - engineStab) * 0.5
+      + (1 - engineMat) * 0.4
+      + Math.max(0, complexityMultiplier - 1) * 0.4
+      + rushing * 0.7
+      + p.technicalDebt / 200;
+    let bugDelta = progressDelta * bugBase * (p.stage === "production" ? 1.2 : p.stage === "alpha" ? 0.9 : p.stage === "beta" ? 0.5 : 0.3);
+
+    // Polish / cert REMOVE bugs (diminishing returns: harder to squash as count drops)
+    if (p.stage === "polish" || p.stage === "cert") {
+      const fixPower = (qaFocus + 0.25) * team.length * progressDelta * 6;
+      // Diminishing: ratio of bugs/(bugs+30)
+      const fixable = (p.bugCount / (p.bugCount + 30)) * fixPower;
+      bugDelta -= fixable;
+    }
+
+    // Distribute new bugs across severity buckets — most minor, fewer major, rare critical.
+    if (bugDelta > 0) {
+      const fresh = bugDelta;
+      const critFrac = 0.06 + (1 - engineStab) * 0.10 + rushing * 0.05;
+      const majorFrac = 0.22 + (1 - engineMat) * 0.10;
+      p.bugSeverity.critical += fresh * critFrac;
+      p.bugSeverity.major += fresh * majorFrac;
+      p.bugSeverity.minor += fresh * (1 - critFrac - majorFrac);
+    } else if (bugDelta < 0) {
+      // Fix minor first, then major, then critical (critical hardest to find)
+      let remaining = -bugDelta;
+      const fixMinor = Math.min(p.bugSeverity.minor, remaining * 0.75);
+      p.bugSeverity.minor -= fixMinor; remaining -= fixMinor;
+      const fixMajor = Math.min(p.bugSeverity.major, remaining * 0.85);
+      p.bugSeverity.major -= fixMajor; remaining -= fixMajor;
+      const fixCrit = Math.min(p.bugSeverity.critical, remaining * 0.5);
+      p.bugSeverity.critical -= fixCrit;
+    }
+    p.bugSeverity.minor = Math.max(0, p.bugSeverity.minor);
+    p.bugSeverity.major = Math.max(0, p.bugSeverity.major);
+    p.bugSeverity.critical = Math.max(0, p.bugSeverity.critical);
+    p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
 
     if (p.stage === "alpha" || p.stage === "beta") {
       qualityDelta *= 0.95;
@@ -425,6 +474,7 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     }
 
     p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
+    p.engineStability = engine ? Math.round(engine.stability * 0.5 + engine.maturity * 0.5) : 40;
 
     // Advance research on in-progress features (production+ stages only)
     let researchProgressDelta = 0;
