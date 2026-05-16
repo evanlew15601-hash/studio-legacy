@@ -664,18 +664,25 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
 export function reviewSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
-    const projected = projectedReviewScore(s, p) ?? 60;
+    let projected = projectedReviewScore(s, p) ?? 60;
+    // Launch-state bug penalties (critical hits hardest)
+    projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, 6)), 1, 100);
-    log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100.`);
+    log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
 
-    // Owner side-effects
     if (p.ownerStudioId === s.player.id) {
       s.player.shippedProjectIds.push(p.id);
       const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: p.reviewScore });
+      // Buggy launch identity
+      if (p.bugSeverity.critical >= 2 || p.reviewScore < 50) tags.push("buggy-ambitious");
       p.identityTags = tags;
       for (const t of tags) s.player.identityVector[t] = (s.player.identityVector[t] ?? 0) + 5;
       s.player.reputation = clamp(s.player.reputation + (p.reviewScore - 60) / 5, 0, 100);
-      // Free up assigned staff
+      // Engine matures from a successful ship
+      if (p.engineId) {
+        const eng = s.engines.find(e => e.id === p.engineId);
+        if (eng) eng.maturity = clamp(eng.maturity + 6, 0, 100);
+      }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
     }
   }
