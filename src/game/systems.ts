@@ -740,6 +740,20 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     p.unitsSold += weekUnits;
     const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
     let revenue = weekUnits * price;
+    // Critical bugs drive refunds (worst in opening weeks)
+    if (p.bugSeverity.critical > 0 && p.weeksSinceLaunch <= 6) {
+      const refundRate = Math.min(0.45, p.bugSeverity.critical * 0.04);
+      const refund = revenue * refundRate;
+      revenue -= refund;
+      p.refundsPaid += refund;
+    }
+    // Royalty to engine licensor
+    if (p.engineId) {
+      const eng = s.engines.find(e => e.id === p.engineId);
+      if (eng && eng.license === "licensed" && eng.royaltyPct > 0) {
+        revenue *= (1 - eng.royaltyPct);
+      }
+    }
     const contract = s.contracts.find(c => c.projectId === p.id);
     if (contract) revenue *= (1 - contract.ipShare);
     s.player.cash += revenue;
