@@ -96,11 +96,16 @@ export function createNewGame(opts: NewGameOptions): GameState {
   return state;
 }
 
-export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[]; platforms?: Platform[] }): Project | null {
+export function startProject(s: GameState, opts: { title?: string; genre: Genre; scope: ScopeTier; extraFeatureIds?: string[]; platforms?: Platform[]; engineId?: string | null }): Project | null {
   if (s.player.energy < 2) return null;
   const rng = makeRngCtx(s.seed, s.rngState + s.projects.length + 1);
   const proj = genProject(rng, s.week, { ownerStudioId: s.player.id, era: s.market.era, genre: opts.genre, scope: opts.scope, platforms: opts.platforms });
   if (opts.title) proj.title = opts.title;
+  // Engine: explicit or first ready
+  const chosenEngine = opts.engineId
+    ? s.engines.find(e => e.id === opts.engineId && e.status === "ready")
+    : s.engines.find(e => e.status === "ready" && !e.retired);
+  proj.engineId = chosenEngine?.id ?? null;
   // Add any extra features the player chose to commit to upfront (treated as researched, paid at half rate).
   if (opts.extraFeatureIds?.length) {
     for (const cid of opts.extraFeatureIds) {

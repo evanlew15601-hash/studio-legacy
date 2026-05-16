@@ -25,6 +25,11 @@ interface Store {
   setMarketingPlan: (projectId: string, plan: { week: number; amount: number }[]) => void;
   launchCampaign: (projectId: string, campaignType: any) => void;
   selectPlatforms: (projectId: string, platforms: Platform[]) => void;
+  licenseEngine: (templateId: string) => void;
+  buildProprietaryEngine: (tierId: string, name?: string) => void;
+  upgradeEngine: (engineId: string, kind: "capability" | "stability" | "tooling") => void;
+  assignEngine: (projectId: string, engineId: string | null) => void;
+  setPatchPolicy: (projectId: string, policy: "none" | "small" | "major") => void;
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
