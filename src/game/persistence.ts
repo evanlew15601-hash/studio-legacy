@@ -2,59 +2,14 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 4;
-
-type Migration = (s: any) => any;
-const MIGRATIONS: Record<number, Migration> = {
-  // v1 -> v2: features:number + cutFeatures:number → plannedFeatures[] + cutFeatureIds[]
-  1: (s: any) => {
-    for (const p of s.projects ?? []) {
-      if (Array.isArray(p.plannedFeatures)) continue;
-      const n = Math.max(1, Number(p.features ?? 4));
-      p.plannedFeatures = Array.from({ length: n }, (_, i) => ({
-        id: `feat_legacy_${p.id}_${i}`,
-        catalogId: "core_loop",
-        name: `Legacy feature ${i + 1}`,
-        complexity: 2,
-        qualityBonus: 4,
-        researched: true,
-        researchProgress: 1,
-        researchWeeks: 0,
-        researchCost: 0,
-      }));
-      p.cutFeatureIds = [];
-      delete p.features; delete p.cutFeatures;
-    }
-    s.schemaVersion = 2;
-    return s;
-  },
-  2: (s: any) => {
-    for (const p of s.projects ?? []) {
-      p.lastWeekReport ??= null;
-      p.weeklyReports ??= [];
-    }
-    s.schemaVersion = 3;
-    return s;
-  },
-  3: (s: any) => {
-    for (const p of s.projects ?? []) {
-      p.scheduledReleaseWeek ??= null;
-      p.marketingPlan ??= [];
-      p.preLaunchHype ??= 0;
-    }
-    s.schemaVersion = 4;
-    return s;
-  },
-};
+export const CURRENT_SCHEMA = 5;
 
 export function migrate(state: any): GameState {
-  let s = state;
-  while (s.schemaVersion < CURRENT_SCHEMA) {
-    const m = MIGRATIONS[s.schemaVersion];
-    if (!m) { s.schemaVersion = CURRENT_SCHEMA; break; }
-    s = m(s);
+  // Engines slice required a model rewrite; older saves are dropped.
+  if (!state || state.schemaVersion !== CURRENT_SCHEMA) {
+    throw new Error("Save schema out of date — please start a new studio.");
   }
-  return s as GameState;
+  return state as GameState;
 }
 
 export function saveLocal(state: GameState) {
@@ -66,7 +21,7 @@ export function loadLocal(): GameState | null {
   if (typeof window === "undefined") return null;
   const raw = localStorage.getItem(KEY);
   if (!raw) return null;
-  try { return migrate(JSON.parse(raw)); } catch { return null; }
+  try { return migrate(JSON.parse(raw)); } catch { localStorage.removeItem(KEY); return null; }
 }
 
 export function clearLocal() {

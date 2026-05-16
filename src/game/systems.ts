@@ -144,10 +144,15 @@ export function genProject(rng: RngCtx, week: number, opts: {
     preLaunchHype: 0,
     campaigns: [],
     selectedPlatforms,
-    bugCount: Math.round(rng.gauss(7, 4)),
+    bugCount: 0,
+    bugSeverity: { minor: 0, major: 0, critical: 0 },
     technicalDebt: Math.round(rng.gauss(5, 3)),
     qaInvestment: 0,
-    engineStability: 50 + rng.int(0, 20),
+    engineStability: 50,
+    engineId: null,
+    patchPolicy: "none",
+    refundsPaid: 0,
+    postLaunchPatchesShipped: 0,
   };
 }
 
@@ -393,22 +398,71 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const platformPenalty = platformDevelopmentPenalty(p);
     const certificationFactor = p.stage === "cert" ? platformCertificationFactor(p) : 1;
 
-    // Apply ~3.5x speed boost vs old formula so progress is visible per week.
-    const progressDelta = (staffWeekContribution * 4.5) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
+    // Engine effect on dev speed: better tooling + maturity speeds production.
+    const engine = p.engineId ? s.engines.find(e => e.id === p.engineId) ?? null : null;
+    const toolingMult = engine ? (0.7 + (engine.tooling * 0.6 + engine.maturity * 0.4) / 200) : 0.85;
+
+    const progressDelta = (staffWeekContribution * 4.5 * toolingMult) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
     let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
-    // Trait effects: high creativity boosts quality, high ego causes friction
+    // Engine capability acts as a soft ceiling for stage quality
+    if (engine) {
+      const ceiling = 40 + engine.capability * 0.6; // 40..100
+      if (p.stageQuality[p.stage] > ceiling - 10) qualityDelta *= 0.4;
+      const compatBonus = engine.genreCompat[p.genre] ?? 0;
+      qualityDelta *= 1 + compatBonus;
+    }
     const avgCreativity = team.reduce((sum, st) => sum + st.traits.creativity, 0) / Math.max(1, team.length);
     const avgEgo = team.reduce((sum, st) => sum + st.traits.ego, 0) / Math.max(1, team.length);
-    qualityDelta *= (0.8 + avgCreativity / 250); // +5% quality at avg creativity (55)
-    if (avgEgo > 70) qualityDelta *= 0.95; // High ego teams argue, quality -5%
+    qualityDelta *= (0.8 + avgCreativity / 250);
+    if (avgEgo > 70) qualityDelta *= 0.95;
 
-    // QA and feature churn affect bug pressure and quality.
+    // ---- BUG GENERATION ----
+    // Rushing pressure: team smaller than scope expects → more bugs.
+    const expectedTeam = p.scope === "small" ? 3 : p.scope === "medium" ? 6 : p.scope === "large" ? 10 : 16;
+    const rushing = Math.max(0, (expectedTeam - team.length) / expectedTeam); // 0..1
     const qaFocus = stageWeights.qa ?? 0;
-    const bugPressure = Math.max(0, 1 - qaFocus) * 0.15 + Math.max(0, p.technicalDebt / 100) * 0.1;
-    const bugDelta = progressDelta * (0.6 + bugPressure * 0.8);
-    p.bugCount = clamp(p.bugCount + bugDelta * (p.stage === "beta" ? 0.6 : p.stage === "polish" || p.stage === "cert" ? -0.25 : 0.2), 0, 150);
+    const engineStab = engine ? engine.stability / 100 : 0.4;
+    const engineMat = engine ? engine.maturity / 100 : 0.3;
+    const bugBase = 0.6
+      + (1 - engineStab) * 0.5
+      + (1 - engineMat) * 0.4
+      + Math.max(0, complexityMultiplier - 1) * 0.4
+      + rushing * 0.7
+      + p.technicalDebt / 200;
+    let bugDelta = progressDelta * bugBase * (p.stage === "production" ? 1.2 : p.stage === "alpha" ? 0.9 : p.stage === "beta" ? 0.5 : 0.3);
+
+    // Polish / cert REMOVE bugs (diminishing returns: harder to squash as count drops)
+    if (p.stage === "polish" || p.stage === "cert") {
+      const fixPower = (qaFocus + 0.25) * team.length * progressDelta * 6;
+      // Diminishing: ratio of bugs/(bugs+30)
+      const fixable = (p.bugCount / (p.bugCount + 30)) * fixPower;
+      bugDelta -= fixable;
+    }
+
+    // Distribute new bugs across severity buckets — most minor, fewer major, rare critical.
+    if (bugDelta > 0) {
+      const fresh = bugDelta;
+      const critFrac = 0.06 + (1 - engineStab) * 0.10 + rushing * 0.05;
+      const majorFrac = 0.22 + (1 - engineMat) * 0.10;
+      p.bugSeverity.critical += fresh * critFrac;
+      p.bugSeverity.major += fresh * majorFrac;
+      p.bugSeverity.minor += fresh * (1 - critFrac - majorFrac);
+    } else if (bugDelta < 0) {
+      // Fix minor first, then major, then critical (critical hardest to find)
+      let remaining = -bugDelta;
+      const fixMinor = Math.min(p.bugSeverity.minor, remaining * 0.75);
+      p.bugSeverity.minor -= fixMinor; remaining -= fixMinor;
+      const fixMajor = Math.min(p.bugSeverity.major, remaining * 0.85);
+      p.bugSeverity.major -= fixMajor; remaining -= fixMajor;
+      const fixCrit = Math.min(p.bugSeverity.critical, remaining * 0.5);
+      p.bugSeverity.critical -= fixCrit;
+    }
+    p.bugSeverity.minor = Math.max(0, p.bugSeverity.minor);
+    p.bugSeverity.major = Math.max(0, p.bugSeverity.major);
+    p.bugSeverity.critical = Math.max(0, p.bugSeverity.critical);
+    p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
 
     if (p.stage === "alpha" || p.stage === "beta") {
       qualityDelta *= 0.95;
@@ -420,6 +474,7 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     }
 
     p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + qualityDelta, 0, 100);
+    p.engineStability = engine ? Math.round(engine.stability * 0.5 + engine.maturity * 0.5) : 40;
 
     // Advance research on in-progress features (production+ stages only)
     let researchProgressDelta = 0;
@@ -609,18 +664,25 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
 export function reviewSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
-    const projected = projectedReviewScore(s, p) ?? 60;
+    let projected = projectedReviewScore(s, p) ?? 60;
+    // Launch-state bug penalties (critical hits hardest)
+    projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, 6)), 1, 100);
-    log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100.`);
+    log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
 
-    // Owner side-effects
     if (p.ownerStudioId === s.player.id) {
       s.player.shippedProjectIds.push(p.id);
       const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: p.reviewScore });
+      // Buggy launch identity
+      if (p.bugSeverity.critical >= 2 || p.reviewScore < 50) tags.push("buggy-ambitious");
       p.identityTags = tags;
       for (const t of tags) s.player.identityVector[t] = (s.player.identityVector[t] ?? 0) + 5;
       s.player.reputation = clamp(s.player.reputation + (p.reviewScore - 60) / 5, 0, 100);
-      // Free up assigned staff
+      // Engine matures from a successful ship
+      if (p.engineId) {
+        const eng = s.engines.find(e => e.id === p.engineId);
+        if (eng) eng.maturity = clamp(eng.maturity + 6, 0, 100);
+      }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
     }
   }
@@ -678,6 +740,20 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     p.unitsSold += weekUnits;
     const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
     let revenue = weekUnits * price;
+    // Critical bugs drive refunds (worst in opening weeks)
+    if (p.bugSeverity.critical > 0 && p.weeksSinceLaunch <= 6) {
+      const refundRate = Math.min(0.45, p.bugSeverity.critical * 0.04);
+      const refund = revenue * refundRate;
+      revenue -= refund;
+      p.refundsPaid += refund;
+    }
+    // Royalty to engine licensor
+    if (p.engineId) {
+      const eng = s.engines.find(e => e.id === p.engineId);
+      if (eng && eng.license === "licensed" && eng.royaltyPct > 0) {
+        revenue *= (1 - eng.royaltyPct);
+      }
+    }
     const contract = s.contracts.find(c => c.projectId === p.id);
     if (contract) revenue *= (1 - contract.ipShare);
     s.player.cash += revenue;
@@ -858,4 +934,79 @@ export function tierUpgradeSystem(s: GameState, _ctx: SysCtx) {
 
 export function energyRefreshSystem(s: GameState, _ctx: SysCtx) {
   s.player.energy = s.player.energyMax;
+}
+
+// ---------- 12. Engine system ----------
+export function engineSystem(s: GameState, _ctx: SysCtx) {
+  for (const eng of s.engines) {
+    if (eng.retired) continue;
+    s.player.cash -= eng.weeklyMaintenance;
+
+    if (eng.status === "building" && eng.buildWeeksRemaining > 0) {
+      const weeklyCost = eng.buildCostRemaining / Math.max(1, eng.buildWeeksRemaining);
+      const idleProgrammers = s.staff.filter(st => !st.assignedProjectId).length;
+      if (idleProgrammers === 0) {
+        if (s.week % 4 === 0) log(s, "info", `${eng.name}: engine build stalled (no idle engineers).`);
+        continue;
+      }
+      s.player.cash -= weeklyCost;
+      eng.buildCostRemaining = Math.max(0, eng.buildCostRemaining - weeklyCost);
+      eng.buildWeeksRemaining -= 1;
+      eng.buildProgress = clamp(1 - eng.buildWeeksRemaining / Math.max(1, eng.buildWeeksRemaining + 1), 0, 1);
+      if (eng.buildWeeksRemaining <= 0) {
+        eng.status = "ready"; eng.buildProgress = 1; eng.maturity = 25;
+        log(s, "info", `${eng.name} build complete — ready to use.`);
+      }
+    }
+
+    if (eng.status === "upgrading" && eng.upgrade) {
+      const u = eng.upgrade;
+      const weeklyCost = u.costRemaining / Math.max(1, u.weeksRemaining);
+      s.player.cash -= weeklyCost;
+      u.costRemaining = Math.max(0, u.costRemaining - weeklyCost);
+      u.weeksRemaining -= 1;
+      if (u.weeksRemaining <= 0) {
+        if (u.kind === "capability") eng.capability = clamp(eng.capability + u.gain, 0, 100);
+        if (u.kind === "stability") eng.stability = clamp(eng.stability + u.gain, 0, 100);
+        if (u.kind === "tooling") eng.tooling = clamp(eng.tooling + u.gain, 0, 100);
+        log(s, "info", `${eng.name}: ${u.kind} upgrade complete (+${u.gain}).`);
+        eng.upgrade = null; eng.status = "ready";
+      }
+    }
+
+    const usedBy = s.projects.filter(p => p.engineId === eng.id && p.stage !== "cancelled" && p.stage !== "launched" && p.stage !== "postlaunch");
+    if (usedBy.length > 0 && eng.status === "ready") {
+      eng.maturity = clamp(eng.maturity + 0.15 * usedBy.length, 0, 100);
+    }
+  }
+}
+
+// ---------- 13. Post-launch patch system ----------
+export function postLaunchPatchSystem(s: GameState, _ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (p.patchPolicy === "none") continue;
+    if (p.bugCount < 0.5) continue;
+
+    const isSmall = p.patchPolicy === "small";
+    const weeklyCost = isSmall ? 1500 : 6000;
+    if (s.player.cash < weeklyCost) continue;
+    s.player.cash -= weeklyCost;
+
+    const power = isSmall ? 1.2 : 4.0;
+    const fixMinor = Math.min(p.bugSeverity.minor, power * 0.9);
+    p.bugSeverity.minor -= fixMinor;
+    const fixMajor = Math.min(p.bugSeverity.major, power * 0.55);
+    p.bugSeverity.major -= fixMajor;
+    const fixCrit = Math.min(p.bugSeverity.critical, power * 0.30);
+    p.bugSeverity.critical -= fixCrit;
+    p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
+
+    if (!isSmall && s.week % 4 === 0 && (fixCrit > 0.1 || fixMajor > 0.5)) {
+      s.player.reputation = clamp(s.player.reputation + 0.4, 0, 100);
+      p.postLaunchPatchesShipped += 1;
+      log(s, "info", `${p.title}: major patch shipped — bugs down to ${Math.round(p.bugCount)}.`);
+    }
+  }
 }

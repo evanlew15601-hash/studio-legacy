@@ -131,9 +131,41 @@ export interface Project {
   campaigns: MarketingCampaign[]; // strategic campaigns (not just spending)
   selectedPlatforms: Platform[]; // platforms this game targets
   bugCount: number;
+  bugSeverity: { minor: number; major: number; critical: number };
   technicalDebt: number;
   qaInvestment: number;
-  engineStability: number; // 0..100
+  engineStability: number; // 0..100 — snapshot of engine maturity*stability at start (informational)
+  engineId: string | null;  // which Engine entity this project is using
+  patchPolicy: "none" | "small" | "major"; // post-launch patch cadence
+  refundsPaid: number; // running total of refund $ deducted from revenue
+  postLaunchPatchesShipped: number;
+}
+
+export type EngineLicense = "proprietary" | "licensed";
+export type EngineUpgradeKind = "capability" | "stability" | "tooling";
+
+export interface Engine {
+  id: string;
+  name: string;
+  ownerStudioId: string | null;     // null on catalog templates
+  license: EngineLicense;
+  // Core stats (0..100)
+  capability: number;               // ceiling for graphics/scope quality
+  stability: number;                // base resistance to bugs
+  tooling: number;                  // productivity multiplier on dev speed
+  maturity: number;                 // grows with usage; new engines = bug risk
+  genreCompat: Partial<Record<Genre, number>>; // -0.3..+0.3
+  weeklyMaintenance: number;        // $ / week (always paid while owned)
+  licenseFee: number;               // one-time per project (0 if proprietary)
+  royaltyPct: number;               // % of revenue (licensed engines)
+  minEra: TechEra;
+  // Build/upgrade lifecycle
+  status: "ready" | "building" | "upgrading";
+  buildProgress: number;            // 0..1
+  buildCostRemaining: number;       // $ remaining to finish build
+  buildWeeksRemaining: number;
+  upgrade: { kind: EngineUpgradeKind; weeksRemaining: number; costRemaining: number; gain: number } | null;
+  retired: boolean;
 }
 
 export type MarketingCampaignType =
@@ -268,5 +300,6 @@ export interface GameState {
   market: MarketState;
   log: LogEntry[];
   pendingEvents: GameEvent[];
+  engines: Engine[];               // player-owned engines (proprietary built + licensed instances)
   gameOver: false | { reason: string; week: number };
 }
