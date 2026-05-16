@@ -935,3 +935,78 @@ export function tierUpgradeSystem(s: GameState, _ctx: SysCtx) {
 export function energyRefreshSystem(s: GameState, _ctx: SysCtx) {
   s.player.energy = s.player.energyMax;
 }
+
+// ---------- 12. Engine system ----------
+export function engineSystem(s: GameState, _ctx: SysCtx) {
+  for (const eng of s.engines) {
+    if (eng.retired) continue;
+    s.player.cash -= eng.weeklyMaintenance;
+
+    if (eng.status === "building" && eng.buildWeeksRemaining > 0) {
+      const weeklyCost = eng.buildCostRemaining / Math.max(1, eng.buildWeeksRemaining);
+      const idleProgrammers = s.staff.filter(st => !st.assignedProjectId).length;
+      if (idleProgrammers === 0) {
+        if (s.week % 4 === 0) log(s, "info", `${eng.name}: engine build stalled (no idle engineers).`);
+        continue;
+      }
+      s.player.cash -= weeklyCost;
+      eng.buildCostRemaining = Math.max(0, eng.buildCostRemaining - weeklyCost);
+      eng.buildWeeksRemaining -= 1;
+      eng.buildProgress = clamp(1 - eng.buildWeeksRemaining / Math.max(1, eng.buildWeeksRemaining + 1), 0, 1);
+      if (eng.buildWeeksRemaining <= 0) {
+        eng.status = "ready"; eng.buildProgress = 1; eng.maturity = 25;
+        log(s, "info", `${eng.name} build complete — ready to use.`);
+      }
+    }
+
+    if (eng.status === "upgrading" && eng.upgrade) {
+      const u = eng.upgrade;
+      const weeklyCost = u.costRemaining / Math.max(1, u.weeksRemaining);
+      s.player.cash -= weeklyCost;
+      u.costRemaining = Math.max(0, u.costRemaining - weeklyCost);
+      u.weeksRemaining -= 1;
+      if (u.weeksRemaining <= 0) {
+        if (u.kind === "capability") eng.capability = clamp(eng.capability + u.gain, 0, 100);
+        if (u.kind === "stability") eng.stability = clamp(eng.stability + u.gain, 0, 100);
+        if (u.kind === "tooling") eng.tooling = clamp(eng.tooling + u.gain, 0, 100);
+        log(s, "info", `${eng.name}: ${u.kind} upgrade complete (+${u.gain}).`);
+        eng.upgrade = null; eng.status = "ready";
+      }
+    }
+
+    const usedBy = s.projects.filter(p => p.engineId === eng.id && p.stage !== "cancelled" && p.stage !== "launched" && p.stage !== "postlaunch");
+    if (usedBy.length > 0 && eng.status === "ready") {
+      eng.maturity = clamp(eng.maturity + 0.15 * usedBy.length, 0, 100);
+    }
+  }
+}
+
+// ---------- 13. Post-launch patch system ----------
+export function postLaunchPatchSystem(s: GameState, _ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (p.patchPolicy === "none") continue;
+    if (p.bugCount < 0.5) continue;
+
+    const isSmall = p.patchPolicy === "small";
+    const weeklyCost = isSmall ? 1500 : 6000;
+    if (s.player.cash < weeklyCost) continue;
+    s.player.cash -= weeklyCost;
+
+    const power = isSmall ? 1.2 : 4.0;
+    const fixMinor = Math.min(p.bugSeverity.minor, power * 0.9);
+    p.bugSeverity.minor -= fixMinor;
+    const fixMajor = Math.min(p.bugSeverity.major, power * 0.55);
+    p.bugSeverity.major -= fixMajor;
+    const fixCrit = Math.min(p.bugSeverity.critical, power * 0.30);
+    p.bugSeverity.critical -= fixCrit;
+    p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
+
+    if (!isSmall && s.week % 4 === 0 && (fixCrit > 0.1 || fixMajor > 0.5)) {
+      s.player.reputation = clamp(s.player.reputation + 0.4, 0, 100);
+      p.postLaunchPatchesShipped += 1;
+      log(s, "info", `${p.title}: major patch shipped — bugs down to ${Math.round(p.bugCount)}.`);
+    }
+  }
+}
