@@ -6,6 +6,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { licensableEnginesForEra, PROPRIETARY_BUILD_TIERS } from "@/game/data";
+import { engineUpgradeCost } from "@/game/commands";
 import type { TechEra } from "@/game/types";
 
 export function EnginesPanel() {
@@ -57,12 +58,12 @@ export function EnginesPanel() {
                   <TableCell className="text-right font-mono text-xs">${e.weeklyMaintenance.toLocaleString()}</TableCell>
                   <TableCell>
                     <div className="flex gap-1 flex-wrap">
-                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < 8000}
-                        onClick={() => upgrade(e.id, "capability")}>+Cap</Button>
-                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < 8000}
-                        onClick={() => upgrade(e.id, "stability")}>+Stab</Button>
-                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < 8000}
-                        onClick={() => upgrade(e.id, "tooling")}>+Tool</Button>
+                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < engineUpgradeCost("capability", e)}
+                        onClick={() => upgrade(e.id, "capability")}>+Cap (${engineUpgradeCost("capability", e).toLocaleString()})</Button>
+                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < engineUpgradeCost("stability", e)}
+                        onClick={() => upgrade(e.id, "stability")}>+Stab (${engineUpgradeCost("stability", e).toLocaleString()})</Button>
+                      <Button size="sm" variant="outline" disabled={e.status !== "ready" || state.player.cash < engineUpgradeCost("tooling", e)}
+                        onClick={() => upgrade(e.id, "tooling")}>+Tool (${engineUpgradeCost("tooling", e).toLocaleString()})</Button>
                     </div>
                   </TableCell>
                 </TableRow>

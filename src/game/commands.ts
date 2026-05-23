@@ -5,6 +5,21 @@ import { uid, makeRngCtx, clamp } from "./rng";
 import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra } from "./data";
 import { genStaff, genProject } from "./systems";
 
+export function engineUpgradeCost(kind: EngineUpgradeKind, engine?: Engine) {
+  const base = kind === "capability" ? 9000 : kind === "stability" ? 8500 : 8000;
+  if (!engine) return base;
+  const scale = 1 + Math.max(0, (engine.capability + engine.stability + engine.tooling - 150) / 300);
+  return Math.round(base * scale);
+}
+
+export function engineUpgradeGain(kind: EngineUpgradeKind) {
+  return kind === "capability" ? 8 : kind === "stability" ? 10 : 9;
+}
+
+export function engineUpgradeWeeks(kind: EngineUpgradeKind) {
+  return 4;
+}
+
 export interface NewGameOptions {
   studioName: string;
   origin: StudioOrigin;
@@ -266,4 +281,106 @@ export function selectPlatforms(s: GameState, projectId: string, platforms: Plat
   if (valid.length === 0) return; // Must select at least one
   p.selectedPlatforms = valid;
   s.log.unshift({ week: s.week, kind: "info", text: `${p.title} platform selection updated: ${valid.join(", ")}.` });
+}
+
+export function licenseEngine(s: GameState, templateId: string) {
+  const tpl = ENGINE_CATALOG.find((t) => t.id === templateId);
+  if (!tpl) return;
+  if (s.player.cash < tpl.licenseFee) return;
+  if (!licensableEnginesForEra(s.market.era).some((t) => t.id === tpl.id)) return;
+
+  s.player.cash -= tpl.licenseFee;
+  const engine: Engine = {
+    id: uid("eng"),
+    name: tpl.name,
+    ownerStudioId: s.player.id,
+    license: "licensed",
+    capability: tpl.capability,
+    stability: tpl.stability,
+    tooling: tpl.tooling,
+    maturity: 45,
+    genreCompat: tpl.genreCompat,
+    weeklyMaintenance: tpl.weeklyMaintenance,
+    licenseFee: tpl.licenseFee,
+    royaltyPct: tpl.royaltyPct,
+    minEra: tpl.minEra,
+    status: "ready",
+    buildProgress: 1,
+    buildCostRemaining: 0,
+    buildWeeksRemaining: 0,
+    upgrade: null,
+    retired: false,
+  };
+  s.engines.push(engine);
+  s.log.unshift({ week: s.week, kind: "info", text: `Licensed engine: ${engine.name}.` });
+}
+
+export function buildProprietaryEngine(s: GameState, tierId: string, name?: string) {
+  const tier = PROPRIETARY_BUILD_TIERS.find((t) => t.id === tierId);
+  if (!tier) return;
+  const upfront = Math.round(tier.cost * 0.2);
+  if (s.player.cash < upfront) return;
+
+  s.player.cash -= upfront;
+  const eng: Engine = {
+    id: uid("eng"),
+    name: name?.trim() || `${tier.label} Engine`,
+    ownerStudioId: s.player.id,
+    license: "proprietary",
+    capability: tier.capability,
+    stability: tier.stability,
+    tooling: tier.tooling,
+    maturity: 20,
+    genreCompat: {},
+    weeklyMaintenance: 0,
+    licenseFee: 0,
+    royaltyPct: 0,
+    minEra: s.market.era,
+    status: "building",
+    buildProgress: 0,
+    buildCostRemaining: tier.cost - upfront,
+    buildWeeksRemaining: tier.weeks,
+    upgrade: null,
+    retired: false,
+  };
+  s.engines.push(eng);
+  s.log.unshift({ week: s.week, kind: "info", text: `Started ${eng.name} build (${tier.label}).` });
+}
+
+export function upgradeEngine(s: GameState, engineId: string, kind: EngineUpgradeKind) {
+  const eng = s.engines.find((e) => e.id === engineId);
+  if (!eng || eng.status !== "ready" || eng.upgrade) return;
+  const cost = engineUpgradeCost(kind, eng);
+  const gain = engineUpgradeGain(kind);
+  const weeks = engineUpgradeWeeks(kind);
+  if (s.player.cash < cost) return;
+
+  s.player.cash -= cost;
+  eng.status = "upgrading";
+  eng.upgrade = {
+    kind,
+    weeksRemaining: weeks,
+    costRemaining: cost,
+    gain,
+  };
+  s.log.unshift({ week: s.week, kind: "info", text: `Upgrading ${eng.name}: ${kind} +${gain} over ${weeks} weeks for $${cost.toLocaleString()}.` });
+}
+
+export function assignEngine(s: GameState, projectId: string, engineId: string | null) {
+  const p = s.projects.find((x) => x.id === projectId);
+  if (!p) return;
+  if (engineId === null) {
+    p.engineId = null;
+    return;
+  }
+  const eng = s.engines.find((e) => e.id === engineId && !e.retired);
+  if (!eng || eng.status !== "ready") return;
+  p.engineId = engineId;
+}
+
+export function setPatchPolicy(s: GameState, projectId: string, policy: "none" | "small" | "major") {
+  const p = s.projects.find((x) => x.id === projectId);
+  if (!p) return;
+  if (p.stage === "cancelled") return;
+  p.patchPolicy = policy;
 }
