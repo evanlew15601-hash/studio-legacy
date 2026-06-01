@@ -153,6 +153,10 @@ export function genProject(rng: RngCtx, week: number, opts: {
     patchPolicy: "none",
     refundsPaid: 0,
     postLaunchPatchesShipped: 0,
+    franchiseId: null,
+    numInSeries: 1,
+    dlcs: [],
+    fanbaseBoost: 0,
   };
 }
 

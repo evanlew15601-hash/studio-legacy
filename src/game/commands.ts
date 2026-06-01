@@ -78,6 +78,8 @@ export function createNewGame(opts: NewGameOptions): GameState {
     projects: [],
     publishers,
     contracts: [],
+    publisherOffers: [],
+    franchises: [],
     aiStudios,
     market: {
       era,
