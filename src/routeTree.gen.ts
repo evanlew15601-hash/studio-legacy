@@ -14,6 +14,7 @@ import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as NewGameRouteImport } from './routes/new-game'
 import { Route as MarketRouteImport } from './routes/market'
 import { Route as LogRouteImport } from './routes/log'
+import { Route as FranchisesRouteImport } from './routes/franchises'
 import { Route as FinanceRouteImport } from './routes/finance'
 import { Route as EnginesRouteImport } from './routes/engines'
 import { Route as DashboardRouteImport } from './routes/dashboard'
@@ -44,6 +45,11 @@ const LogRoute = LogRouteImport.update({
   path: '/log',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FranchisesRoute = FranchisesRouteImport.update({
+  id: '/franchises',
+  path: '/franchises',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinanceRoute = FinanceRouteImport.update({
   id: '/finance',
   path: '/finance',
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/engines': typeof EnginesRoute
   '/finance': typeof FinanceRoute
+  '/franchises': typeof FranchisesRoute
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/engines': typeof EnginesRoute
   '/finance': typeof FinanceRoute
+  '/franchises': typeof FranchisesRoute
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/engines': typeof EnginesRoute
   '/finance': typeof FinanceRoute
+  '/franchises': typeof FranchisesRoute
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/engines'
     | '/finance'
+    | '/franchises'
     | '/log'
     | '/market'
     | '/new-game'
@@ -117,6 +127,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/engines'
     | '/finance'
+    | '/franchises'
     | '/log'
     | '/market'
     | '/new-game'
@@ -128,6 +139,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/engines'
     | '/finance'
+    | '/franchises'
     | '/log'
     | '/market'
     | '/new-game'
@@ -140,6 +152,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   EnginesRoute: typeof EnginesRoute
   FinanceRoute: typeof FinanceRoute
+  FranchisesRoute: typeof FranchisesRoute
   LogRoute: typeof LogRoute
   MarketRoute: typeof MarketRoute
   NewGameRoute: typeof NewGameRoute
@@ -184,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/franchises': {
+      id: '/franchises'
+      path: '/franchises'
+      fullPath: '/franchises'
+      preLoaderRoute: typeof FranchisesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finance': {
       id: '/finance'
       path: '/finance'
@@ -220,6 +240,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   EnginesRoute: EnginesRoute,
   FinanceRoute: FinanceRoute,
+  FranchisesRoute: FranchisesRoute,
   LogRoute: LogRoute,
   MarketRoute: MarketRoute,
   NewGameRoute: NewGameRoute,
@@ -229,3 +250,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

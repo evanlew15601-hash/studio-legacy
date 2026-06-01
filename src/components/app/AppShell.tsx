@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { downloadSave } from "@/game/persistence";
-import { LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet, ScrollText, Cpu } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet, ScrollText, Cpu, Library } from "lucide-react";
 import { PanelBoundary } from "./PanelBoundary";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/franchises", label: "Franchises", icon: Library },
   { to: "/staff", label: "Staff", icon: Users },
   { to: "/engines", label: "Engines", icon: Cpu },
   { to: "/market", label: "Market", icon: TrendingUp },
