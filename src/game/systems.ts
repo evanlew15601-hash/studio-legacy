@@ -758,15 +758,38 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   }
   // Normalize platform multiplier (PC-only = 1.0, multi-platform scales up)
   platformMultiplier = Math.max(0.5, platformMultiplier);
-  
-  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier;
+
+  // Franchise effects: live franchise fanbase (current value, not snapshot)
+  let fanbaseMult = 1 + p.fanbaseBoost * 0.45; // residual snapshot at launch
+  let fatiguePenalty = 1;
+  if (p.franchiseId) {
+    const fr = s.franchises.find(f => f.id === p.franchiseId);
+    if (fr) {
+      fanbaseMult = 1 + (fr.fanbase / 100) * 0.55;
+      fatiguePenalty = 1 - (fr.fatigue / 100) * 0.35;
+    }
+  }
+  // Sequel installment bonus — late entries inherit audience
+  const seriesBonus = p.numInSeries > 1 ? 1 + Math.min(0.4, (p.numInSeries - 1) * 0.12) : 1;
+
+  // Active DLC tail boost — recently shipped DLC bumps current weekly units
+  let dlcTailMult = 1;
+  for (const dlc of p.dlcs) {
+    if (dlc.status !== "released" || dlc.releasedWeek == null) continue;
+    const wsr = s.week - dlc.releasedWeek;
+    if (wsr < 0 || wsr > 16) continue;
+    const bump = dlc.kind === "expansion" ? 0.6 : dlc.kind === "dlc" ? 0.3 : 0.1;
+    dlcTailMult += bump * Math.pow(0.5, wsr / 6);
+  }
+
+  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier * fanbaseMult * fatiguePenalty * seriesBonus;
   const t = weeksSinceLaunchOverride ?? p.weeksSinceLaunch;
-  // Slow decay (half-life ~22 weeks for great games, ~14 for poor) — long tail
-  const halfLife = 14 + wordOfMouth * 14; // 14..28 weeks
+  // Long-tail: half-life 22..44 weeks (was 14..28). Big franchises and great reviews stretch tail.
+  const halfLife = 22 + wordOfMouth * 18 + (p.fanbaseBoost * 8);
   const decay = Math.pow(0.5, t / halfLife);
   // Mild "release week bump" for opening
   const opening = t === 0 ? 1.4 : t <= 2 ? 1.15 : 1.0;
-  return Math.max(0, peak * decay * opening);
+  return Math.max(0, peak * decay * opening * dlcTailMult);
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
