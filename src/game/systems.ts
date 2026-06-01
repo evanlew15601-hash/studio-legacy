@@ -4,7 +4,7 @@
 
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
-  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage, ProjectWeekReport, Platform,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, PublisherOffer, ProjectStage, ProjectWeekReport, Platform,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
@@ -153,6 +153,10 @@ export function genProject(rng: RngCtx, week: number, opts: {
     patchPolicy: "none",
     refundsPaid: 0,
     postLaunchPatchesShipped: 0,
+    franchiseId: null,
+    numInSeries: 1,
+    dlcs: [],
+    fanbaseBoost: 0,
   };
 }
 
@@ -683,6 +687,42 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
         const eng = s.engines.find(e => e.id === p.engineId);
         if (eng) eng.maturity = clamp(eng.maturity + 6, 0, 100);
       }
+      // Franchise: form on first ship of a title (auto-named after the game).
+      // Sequels are attached to franchise at start; on launch, update fanbase + fatigue.
+      if (!p.franchiseId && p.reviewScore >= 65) {
+        const fr = {
+          id: uid("fr"),
+          name: p.title,
+          ownerStudioId: s.player.id,
+          genre: p.genre,
+          installmentProjectIds: [p.id],
+          fanbase: clamp((p.reviewScore - 50) * 0.6, 0, 60),
+          fatigue: 10,
+          lastReleaseWeek: s.week,
+          createdWeek: s.week,
+        };
+        s.franchises.push(fr);
+        p.franchiseId = fr.id;
+        log(s, "ship", `${p.title} became a franchise (fanbase ${Math.round(fr.fanbase)}).`);
+      } else if (p.franchiseId) {
+        const fr = s.franchises.find(f => f.id === p.franchiseId);
+        if (fr) {
+          if (!fr.installmentProjectIds.includes(p.id)) fr.installmentProjectIds.push(p.id);
+          // Sequel adds fanbase scaled by review; if too soon -> fatigue penalty
+          const weeksSinceLast = fr.lastReleaseWeek != null ? s.week - fr.lastReleaseWeek : 9999;
+          const tooSoon = weeksSinceLast < 78; // <1.5 years between installments
+          const fanGain = (p.reviewScore - 55) * (tooSoon ? 0.25 : 0.7);
+          fr.fanbase = clamp(fr.fanbase + fanGain, 0, 100);
+          fr.fatigue = clamp(fr.fatigue + (tooSoon ? 25 : 6), 0, 100);
+          fr.lastReleaseWeek = s.week;
+          if (tooSoon) log(s, "review", `${p.title}: franchise fatigue spiked (sequel too soon).`);
+        }
+      }
+      // Snapshot franchise fanbase into project's residual boost for sales math
+      if (p.franchiseId) {
+        const fr = s.franchises.find(f => f.id === p.franchiseId);
+        if (fr) p.fanbaseBoost = clamp(fr.fanbase / 100, 0, 1);
+      }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
     }
   }
@@ -718,15 +758,38 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   }
   // Normalize platform multiplier (PC-only = 1.0, multi-platform scales up)
   platformMultiplier = Math.max(0.5, platformMultiplier);
-  
-  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier;
+
+  // Franchise effects: live franchise fanbase (current value, not snapshot)
+  let fanbaseMult = 1 + p.fanbaseBoost * 0.45; // residual snapshot at launch
+  let fatiguePenalty = 1;
+  if (p.franchiseId) {
+    const fr = s.franchises.find(f => f.id === p.franchiseId);
+    if (fr) {
+      fanbaseMult = 1 + (fr.fanbase / 100) * 0.55;
+      fatiguePenalty = 1 - (fr.fatigue / 100) * 0.35;
+    }
+  }
+  // Sequel installment bonus — late entries inherit audience
+  const seriesBonus = p.numInSeries > 1 ? 1 + Math.min(0.4, (p.numInSeries - 1) * 0.12) : 1;
+
+  // Active DLC tail boost — recently shipped DLC bumps current weekly units
+  let dlcTailMult = 1;
+  for (const dlc of p.dlcs) {
+    if (dlc.status !== "released" || dlc.releasedWeek == null) continue;
+    const wsr = s.week - dlc.releasedWeek;
+    if (wsr < 0 || wsr > 16) continue;
+    const bump = dlc.kind === "expansion" ? 0.6 : dlc.kind === "dlc" ? 0.3 : 0.1;
+    dlcTailMult += bump * Math.pow(0.5, wsr / 6);
+  }
+
+  const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier * fanbaseMult * fatiguePenalty * seriesBonus;
   const t = weeksSinceLaunchOverride ?? p.weeksSinceLaunch;
-  // Slow decay (half-life ~22 weeks for great games, ~14 for poor) — long tail
-  const halfLife = 14 + wordOfMouth * 14; // 14..28 weeks
+  // Long-tail: half-life 22..44 weeks (was 14..28). Big franchises and great reviews stretch tail.
+  const halfLife = 22 + wordOfMouth * 18 + (p.fanbaseBoost * 8);
   const decay = Math.pow(0.5, t / halfLife);
   // Mild "release week bump" for opening
   const opening = t === 0 ? 1.4 : t <= 2 ? 1.15 : 1.0;
-  return Math.max(0, peak * decay * opening);
+  return Math.max(0, peak * decay * opening * dlcTailMult);
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
@@ -793,40 +856,106 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
   }
 }
 
-// ---------- 6. Publisher system ----------
+// ---------- 6. Publisher offers (player decides) ----------
 
-export function publisherSystem(s: GameState, ctx: SysCtx) {
-  // Occasionally publishers offer contracts on unlinked projects in concept/prototype
-  if (s.player.tier === "solo" && s.player.reputation < 25) return;
-  if (!ctx.rng.chance(0.04)) return;
+export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
+  // Expire stale offers
+  s.publisherOffers = s.publisherOffers.filter(o => {
+    if (s.week > o.expiresWeek) {
+      const proj = s.projects.find(p => p.id === o.projectId);
+      const pub = s.publishers.find(p => p.id === o.publisherId);
+      if (proj && pub) log(s, "publisher", `${pub.name}'s offer for ${proj.title} expired.`);
+      return false;
+    }
+    // Drop offers whose project no longer qualifies
+    const proj = s.projects.find(p => p.id === o.projectId);
+    if (!proj || proj.publisherId || proj.stage === "cancelled" || proj.stage === "launched" || proj.stage === "postlaunch") return false;
+    return true;
+  });
+
+  if (s.player.tier === "solo" && s.player.reputation < 15) return;
+  if (!ctx.rng.chance(0.06)) return;
   const candidate = s.projects.find(p =>
     p.ownerStudioId === s.player.id && !p.publisherId &&
-    (p.stage === "concept" || p.stage === "prototype") &&
-    p.scope !== "small",
+    (p.stage === "concept" || p.stage === "prototype" || p.stage === "preprod") &&
+    p.scope !== "small" &&
+    !s.publisherOffers.some(o => o.projectId === p.id),
   );
   if (!candidate) return;
   const pub = ctx.rng.pick(s.publishers);
   if (!pub) return;
-  const advance = candidate.scope === "medium" ? 80000 : candidate.scope === "large" ? 250000 : 600000;
-  const contract: PublisherContract = {
-    id: uid("ctr"), publisherId: pub.id, projectId: candidate.id,
+  const baseAdvance = candidate.scope === "medium" ? 80000 : candidate.scope === "large" ? 260000 : 650000;
+  const repFactor = 0.7 + s.player.reputation / 120;
+  const genreFit = pub.prefersGenres.includes(candidate.genre) ? 1.25 : 0.9;
+  const advance = Math.round(baseAdvance * repFactor * genreFit);
+  // Better publishers / better fit ask for less IP share
+  const ipShare = clamp(0.55 - (pub.reputation / 400) - (genreFit > 1 ? 0.05 : 0), 0.2, 0.65);
+  const offer: PublisherOffer = {
+    id: uid("offer"),
+    publisherId: pub.id,
+    projectId: candidate.id,
     advance,
+    ipShare,
+    exclusivity: ctx.rng.chance(0.4),
+    marketingCommit: Math.round(advance * 0.4),
     milestones: [
-      { atStage: "preprod",     payment: Math.round(advance * 0.2), paid: false },
-      { atStage: "production",  payment: Math.round(advance * 0.3), paid: false },
-      { atStage: "polish",      payment: Math.round(advance * 0.3), paid: false },
-      { atStage: "launched",    payment: Math.round(advance * 0.2), paid: false },
+      { atStage: "preprod",    payment: Math.round(advance * 0.2) },
+      { atStage: "production", payment: Math.round(advance * 0.3) },
+      { atStage: "polish",     payment: Math.round(advance * 0.3) },
+      { atStage: "launched",   payment: Math.round(advance * 0.2) },
     ],
-    marketingCommit: advance * 0.4,
-    ipShare: 0.5,
-    exclusivity: false,
-    signedWeek: s.week,
+    expiresWeek: s.week + 8,
   };
-  // Auto-accept for now (UI later); sign immediately
-  candidate.publisherId = pub.id;
-  s.contracts.push(contract);
-  s.player.cash += advance;
-  log(s, "publisher", `${pub.name} signed ${candidate.title} ($${advance.toLocaleString()} advance).`);
+  s.publisherOffers.push(offer);
+  log(s, "publisher", `${pub.name} offered $${advance.toLocaleString()} for ${candidate.title} (${Math.round(ipShare*100)}% IP). 8w to decide.`);
+}
+
+// Back-compat alias for tick.ts
+export const publisherSystem = publisherOfferSystem;
+
+// ---------- 6b. Franchise + DLC system ----------
+
+export function franchiseAndDlcSystem(s: GameState, _ctx: SysCtx) {
+  // Franchise fatigue/fanbase decay
+  for (const f of s.franchises) {
+    if (f.ownerStudioId !== s.player.id) continue;
+    // Fanbase decays slowly without releases (-0.05/wk)
+    f.fanbase = clamp(f.fanbase - 0.05, 0, 100);
+    // Fatigue decays steadily (-0.3/wk)
+    f.fatigue = clamp(f.fatigue - 0.3, 0, 100);
+  }
+
+  // DLC progress for in-dev DLCs
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    for (const dlc of p.dlcs) {
+      if (dlc.status !== "in-dev") continue;
+      // Need at least one idle staffer to make progress
+      const idle = s.staff.filter(st => !st.assignedProjectId).length;
+      if (idle === 0) continue;
+      if (s.player.cash < dlc.weeklyCost) continue;
+      s.player.cash -= dlc.weeklyCost;
+      dlc.cashSpent += dlc.weeklyCost;
+      dlc.devWeeksRemaining = Math.max(0, dlc.devWeeksRemaining - Math.min(idle, 3) / 2);
+      if (dlc.devWeeksRemaining <= 0) {
+        dlc.status = "released";
+        dlc.releasedWeek = s.week;
+        // Effects
+        if (dlc.kind === "patch") {
+          p.bugSeverity.minor *= 0.4; p.bugSeverity.major *= 0.55; p.bugSeverity.critical *= 0.6;
+          p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
+          s.player.reputation = clamp(s.player.reputation + 0.5, 0, 100);
+        }
+        // Tail boost: reset weeksSinceLaunch decay reference by injecting fanbase
+        p.fanbaseBoost = clamp(p.fanbaseBoost + dlc.hypeBoost, 0, 1);
+        if (p.franchiseId) {
+          const fr = s.franchises.find(f => f.id === p.franchiseId);
+          if (fr) fr.fanbase = clamp(fr.fanbase + dlc.fanbaseBoost, 0, 100);
+        }
+        log(s, "ship", `${p.title}: ${dlc.kind.toUpperCase()} “${dlc.name}” shipped.`);
+      }
+    }
+  }
 }
 
 // ---------- 7. AI rival studios ----------

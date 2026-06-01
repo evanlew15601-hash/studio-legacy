@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { GameState, Platform } from "./types";
+import { GameState, Platform, DLCKind } from "./types";
 import { tick } from "./tick";
 import { saveLocal, loadLocal } from "./persistence";
 import * as cmd from "./commands";
@@ -30,6 +30,13 @@ interface Store {
   upgradeEngine: (engineId: string, kind: "capability" | "stability" | "tooling") => void;
   assignEngine: (projectId: string, engineId: string | null) => void;
   setPatchPolicy: (projectId: string, policy: "none" | "small" | "major") => void;
+  acceptPublisherOffer: (offerId: string) => void;
+  rejectPublisherOffer: (offerId: string) => void;
+  startSequel: (franchiseId: string, opts: { title?: string; scope?: any; platforms?: Platform[]; engineId?: string | null }) => void;
+  renameFranchise: (franchiseId: string, name: string) => void;
+  renameProject: (projectId: string, title: string) => void;
+  startDLC: (projectId: string, kind: DLCKind, name: string) => void;
+  cancelDLC: (projectId: string, dlcId: string) => void;
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
@@ -94,4 +101,11 @@ export const useGame = create<Store>((set, get) => ({
   upgradeEngine: (id, kind) => set({ state: mutate(get().state, (s) => cmd.upgradeEngine(s, id, kind)) }),
   assignEngine: (pid, eid) => set({ state: mutate(get().state, (s) => cmd.assignEngine(s, pid, eid)) }),
   setPatchPolicy: (pid, pol) => set({ state: mutate(get().state, (s) => cmd.setPatchPolicy(s, pid, pol)) }),
+  acceptPublisherOffer: (oid) => set({ state: mutate(get().state, (s) => cmd.acceptPublisherOffer(s, oid)) }),
+  rejectPublisherOffer: (oid) => set({ state: mutate(get().state, (s) => cmd.rejectPublisherOffer(s, oid)) }),
+  startSequel: (fid, opts) => set({ state: mutate(get().state, (s) => { cmd.startSequel(s, fid, opts); }) }),
+  renameFranchise: (fid, name) => set({ state: mutate(get().state, (s) => cmd.renameFranchise(s, fid, name)) }),
+  renameProject: (pid, title) => set({ state: mutate(get().state, (s) => cmd.renameProject(s, pid, title)) }),
+  startDLC: (pid, kind, name) => set({ state: mutate(get().state, (s) => cmd.startDLC(s, pid, kind, name)) }),
+  cancelDLC: (pid, did) => set({ state: mutate(get().state, (s) => cmd.cancelDLC(s, pid, did)) }),
 }));
