@@ -687,6 +687,42 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
         const eng = s.engines.find(e => e.id === p.engineId);
         if (eng) eng.maturity = clamp(eng.maturity + 6, 0, 100);
       }
+      // Franchise: form on first ship of a title (auto-named after the game).
+      // Sequels are attached to franchise at start; on launch, update fanbase + fatigue.
+      if (!p.franchiseId && p.reviewScore >= 65) {
+        const fr = {
+          id: uid("fr"),
+          name: p.title,
+          ownerStudioId: s.player.id,
+          genre: p.genre,
+          installmentProjectIds: [p.id],
+          fanbase: clamp((p.reviewScore - 50) * 0.6, 0, 60),
+          fatigue: 10,
+          lastReleaseWeek: s.week,
+          createdWeek: s.week,
+        };
+        s.franchises.push(fr);
+        p.franchiseId = fr.id;
+        log(s, "ship", `${p.title} became a franchise (fanbase ${Math.round(fr.fanbase)}).`);
+      } else if (p.franchiseId) {
+        const fr = s.franchises.find(f => f.id === p.franchiseId);
+        if (fr) {
+          if (!fr.installmentProjectIds.includes(p.id)) fr.installmentProjectIds.push(p.id);
+          // Sequel adds fanbase scaled by review; if too soon -> fatigue penalty
+          const weeksSinceLast = fr.lastReleaseWeek != null ? s.week - fr.lastReleaseWeek : 9999;
+          const tooSoon = weeksSinceLast < 78; // <1.5 years between installments
+          const fanGain = (p.reviewScore - 55) * (tooSoon ? 0.25 : 0.7);
+          fr.fanbase = clamp(fr.fanbase + fanGain, 0, 100);
+          fr.fatigue = clamp(fr.fatigue + (tooSoon ? 25 : 6), 0, 100);
+          fr.lastReleaseWeek = s.week;
+          if (tooSoon) log(s, "review", `${p.title}: franchise fatigue spiked (sequel too soon).`);
+        }
+      }
+      // Snapshot franchise fanbase into project's residual boost for sales math
+      if (p.franchiseId) {
+        const fr = s.franchises.find(f => f.id === p.franchiseId);
+        if (fr) p.fanbaseBoost = clamp(fr.fanbase / 100, 0, 1);
+      }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
     }
   }
