@@ -386,3 +386,135 @@ export function setPatchPolicy(s: GameState, projectId: string, policy: "none" |
   if (p.stage === "cancelled") return;
   p.patchPolicy = policy;
 }
+
+// ---------- Publisher offer commands ----------
+
+export function acceptPublisherOffer(s: GameState, offerId: string) {
+  const offer = s.publisherOffers.find(o => o.id === offerId);
+  if (!offer) return;
+  const proj = s.projects.find(p => p.id === offer.projectId);
+  const pub = s.publishers.find(p => p.id === offer.publisherId);
+  if (!proj || !pub || proj.publisherId) {
+    s.publisherOffers = s.publisherOffers.filter(o => o.id !== offerId);
+    return;
+  }
+  const contract: PublisherContract = {
+    id: uid("ctr"),
+    publisherId: offer.publisherId,
+    projectId: offer.projectId,
+    advance: offer.advance,
+    milestones: offer.milestones.map(m => ({ ...m, paid: false })),
+    marketingCommit: offer.marketingCommit,
+    ipShare: offer.ipShare,
+    exclusivity: offer.exclusivity,
+    signedWeek: s.week,
+  };
+  proj.publisherId = pub.id;
+  s.contracts.push(contract);
+  s.player.cash += offer.advance;
+  s.publisherOffers = s.publisherOffers.filter(o => o.id !== offerId);
+  s.log.unshift({ week: s.week, kind: "publisher", text: `Signed with ${pub.name} for ${proj.title} — $${offer.advance.toLocaleString()} advance.` });
+}
+
+export function rejectPublisherOffer(s: GameState, offerId: string) {
+  const offer = s.publisherOffers.find(o => o.id === offerId);
+  if (!offer) return;
+  const pub = s.publishers.find(p => p.id === offer.publisherId);
+  if (pub) pub.relationship = clamp(pub.relationship - 5, -100, 100);
+  s.publisherOffers = s.publisherOffers.filter(o => o.id !== offerId);
+  if (pub) s.log.unshift({ week: s.week, kind: "publisher", text: `Declined ${pub.name}'s offer.` });
+}
+
+// ---------- Sequel / franchise commands ----------
+
+export function startSequel(s: GameState, franchiseId: string, opts: { title?: string; scope?: ScopeTier; platforms?: Platform[]; engineId?: string | null }): Project | null {
+  const fr = s.franchises.find(f => f.id === franchiseId);
+  if (!fr || fr.ownerStudioId !== s.player.id) return null;
+  if (s.player.energy < 2) return null;
+  const prevInstallments = fr.installmentProjectIds.length;
+  const scope: ScopeTier = opts.scope ?? "medium";
+  const rng = makeRngCtx(s.seed, s.rngState + s.projects.length + 1);
+  const proj = genProject(rng, s.week, {
+    ownerStudioId: s.player.id, era: s.market.era,
+    genre: fr.genre, scope, platforms: opts.platforms,
+  });
+  proj.title = opts.title?.trim() || `${fr.name} ${prevInstallments + 1}`;
+  proj.franchiseId = fr.id;
+  proj.numInSeries = prevInstallments + 1;
+  const chosenEngine = opts.engineId
+    ? s.engines.find(e => e.id === opts.engineId && e.status === "ready")
+    : s.engines.find(e => e.status === "ready" && !e.retired);
+  proj.engineId = chosenEngine?.id ?? null;
+  s.projects.push(proj);
+  const idle = s.staff.filter(st => !st.assignedProjectId)
+    .sort((a, b) => {
+      const ap = Object.values(a.skills).reduce((x, y) => x + y, 0);
+      const bp = Object.values(b.skills).reduce((x, y) => x + y, 0);
+      return bp - ap;
+    });
+  const n = Math.min(idle.length, scope === "small" ? 2 : scope === "medium" ? 4 : 6);
+  for (const st of idle.slice(0, n)) st.assignedProjectId = proj.id;
+  s.player.energy -= 2;
+  s.log.unshift({ week: s.week, kind: "info", text: `Started sequel: ${proj.title} (#${proj.numInSeries} in ${fr.name}).` });
+  return proj;
+}
+
+export function renameFranchise(s: GameState, franchiseId: string, name: string) {
+  const fr = s.franchises.find(f => f.id === franchiseId);
+  if (!fr || fr.ownerStudioId !== s.player.id) return;
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  fr.name = trimmed;
+}
+
+export function renameProject(s: GameState, projectId: string, title: string) {
+  const p = s.projects.find(x => x.id === projectId);
+  if (!p || p.ownerStudioId !== s.player.id) return;
+  const trimmed = title.trim();
+  if (!trimmed) return;
+  p.title = trimmed;
+}
+
+// ---------- DLC / post-launch content ----------
+
+export function dlcDevPlan(kind: DLCKind, scope: ScopeTier) {
+  const scopeMult = scope === "small" ? 0.6 : scope === "medium" ? 1 : scope === "large" ? 1.4 : 1.8;
+  if (kind === "patch")    return { weeks: 4, weeklyCost: 1500 * scopeMult, hypeBoost: 0.02, fanbaseBoost: 1 };
+  if (kind === "dlc")      return { weeks: 10, weeklyCost: 4000 * scopeMult, hypeBoost: 0.18, fanbaseBoost: 5 };
+  return { weeks: 22, weeklyCost: 9000 * scopeMult, hypeBoost: 0.4, fanbaseBoost: 12 };
+}
+
+export function startDLC(s: GameState, projectId: string, kind: DLCKind, name: string) {
+  const p = s.projects.find(x => x.id === projectId);
+  if (!p || p.ownerStudioId !== s.player.id) return;
+  if (p.stage !== "launched" && p.stage !== "postlaunch") return;
+  if (p.dlcs.some(d => d.status === "in-dev")) return;
+  const plan = dlcDevPlan(kind, p.scope);
+  const upfront = Math.round(plan.weeklyCost * 2);
+  if (s.player.cash < upfront) return;
+  s.player.cash -= upfront;
+  const dlc: DLC = {
+    id: uid("dlc"),
+    projectId: p.id,
+    name: name.trim() || `${p.title} ${kind === "patch" ? "Patch" : kind === "dlc" ? "DLC" : "Expansion"}`,
+    kind,
+    totalDevWeeks: plan.weeks,
+    devWeeksRemaining: plan.weeks,
+    weeklyCost: Math.round(plan.weeklyCost),
+    cashSpent: upfront,
+    status: "in-dev",
+    releasedWeek: null,
+    revenue: 0,
+    hypeBoost: plan.hypeBoost,
+    fanbaseBoost: plan.fanbaseBoost,
+    reviewBumpApplied: false,
+  };
+  p.dlcs.push(dlc);
+  s.log.unshift({ week: s.week, kind: "info", text: `Started ${kind.toUpperCase()} "${dlc.name}" for ${p.title} (~${plan.weeks}w).` });
+}
+
+export function cancelDLC(s: GameState, projectId: string, dlcId: string) {
+  const p = s.projects.find(x => x.id === projectId);
+  if (!p) return;
+  p.dlcs = p.dlcs.filter(d => d.id !== dlcId || d.status === "released");
+}
