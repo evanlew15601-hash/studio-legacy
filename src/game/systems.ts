@@ -4,7 +4,7 @@
 
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
-  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, ProjectStage, ProjectWeekReport, Platform,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, PublisherOffer, ProjectStage, ProjectWeekReport, Platform,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
