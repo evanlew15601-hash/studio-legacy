@@ -1,17 +1,21 @@
 import { useGame } from "@/game/store";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "@tanstack/react-router";
 
 export function DashboardPanel() {
   const state = useGame((s) => s.state)!;
+  const acceptOffer = useGame((s) => s.acceptPublisherOffer);
+  const rejectOffer = useGame((s) => s.rejectPublisherOffer);
   const p = state.player;
   const active = state.projects.filter((x) => x.ownerStudioId === p.id && x.stage !== "launched" && x.stage !== "postlaunch" && x.stage !== "cancelled");
   const shipped = state.projects.filter((x) => p.shippedProjectIds.includes(x.id));
   const burn = state.staff.reduce((a, s) => a + s.salary, 0) + p.weeklyOverhead;
   const tags = Object.entries(p.identityVector).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const recentLog = state.log.slice(0, 10);
+  const offers = state.publisherOffers;
 
   return (
     <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 min-w-0">
@@ -49,6 +53,32 @@ export function DashboardPanel() {
           </div>
         ) : <p className="text-sm text-muted-foreground">Ship a few games to build identity.</p>}
       </Card>
+
+      {offers.length > 0 && (
+        <Card className="p-4 md:col-span-4 min-w-0">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Publisher offers ({offers.length})</div>
+          <ul className="text-sm divide-y divide-border">
+            {offers.map((o) => {
+              const pub = state.publishers.find((x) => x.id === o.publisherId);
+              const proj = state.projects.find((x) => x.id === o.projectId);
+              if (!pub || !proj) return null;
+              return (
+                <li key={o.id} className="py-2 flex flex-wrap items-center gap-2 min-w-0">
+                  <div className="flex-1 min-w-[14rem]">
+                    <div className="font-medium truncate">{pub.name} → {proj.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      ${o.advance.toLocaleString()} advance · {Math.round(o.ipShare * 100)}% IP · ${o.marketingCommit.toLocaleString()} mkt
+                      {o.exclusivity ? " · exclusive" : ""} · expires w{o.expiresWeek}
+                    </div>
+                  </div>
+                  <Button size="sm" onClick={() => acceptOffer(o.id)}>Sign</Button>
+                  <Button size="sm" variant="outline" onClick={() => rejectOffer(o.id)}>Decline</Button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       <Card className="p-4 md:col-span-4 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Recent activity</div>
