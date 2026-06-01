@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 5;
+export const CURRENT_SCHEMA = 6;
 
 export function migrate(state: any): GameState {
   // Engines slice required a model rewrite; older saves are dropped.

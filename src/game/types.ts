@@ -139,6 +139,57 @@ export interface Project {
   patchPolicy: "none" | "small" | "major"; // post-launch patch cadence
   refundsPaid: number; // running total of refund $ deducted from revenue
   postLaunchPatchesShipped: number;
+  // Franchise / sequel
+  franchiseId: string | null;
+  numInSeries: number; // 1 for original, 2+ for sequels
+  // Post-launch content pipeline
+  dlcs: DLC[];
+  // Sales-tail multipliers applied each week (decay slowly)
+  fanbaseBoost: number; // 0..1 residual carryover from franchise fanbase at launch
+}
+
+export type DLCKind = "patch" | "dlc" | "expansion";
+
+export interface DLC {
+  id: string;
+  projectId: string;
+  name: string;
+  kind: DLCKind;
+  totalDevWeeks: number;
+  devWeeksRemaining: number;
+  weeklyCost: number;
+  cashSpent: number;
+  status: "in-dev" | "released";
+  releasedWeek: number | null;
+  revenue: number;
+  // Effects at release
+  hypeBoost: number;       // tail bump (units multiplier briefly)
+  fanbaseBoost: number;    // +fanbase to franchise
+  reviewBumpApplied: boolean;
+}
+
+export interface Franchise {
+  id: string;
+  name: string;
+  ownerStudioId: string;
+  genre: Genre;
+  installmentProjectIds: string[]; // in chronological order
+  fanbase: number;          // 0..100; grows from successful installments, decays slowly
+  fatigue: number;          // 0..100; bumped by quick sequels, decays over time
+  lastReleaseWeek: number | null;
+  createdWeek: number;
+}
+
+export interface PublisherOffer {
+  id: string;
+  publisherId: string;
+  projectId: string;
+  advance: number;
+  ipShare: number;
+  exclusivity: boolean;
+  marketingCommit: number;
+  milestones: { atStage: ProjectStage; payment: number }[];
+  expiresWeek: number;
 }
 
 export type EngineLicense = "proprietary" | "licensed";
@@ -296,6 +347,8 @@ export interface GameState {
   projects: Project[];
   publishers: Publisher[];
   contracts: PublisherContract[];
+  publisherOffers: PublisherOffer[];
+  franchises: Franchise[];
   aiStudios: AIStudio[];
   market: MarketState;
   log: LogEntry[];
