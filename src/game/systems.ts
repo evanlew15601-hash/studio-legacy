@@ -943,14 +943,24 @@ export const publisherSystem = publisherOfferSystem;
 // ---------- 6b. Franchise + DLC system ----------
 
 export function franchiseAndDlcSystem(s: GameState, _ctx: SysCtx) {
-  // Franchise fatigue/fanbase decay
+  // Franchise fatigue/fanbase decay — neglected IP loses fans faster than tended IP.
   for (const f of s.franchises) {
     if (f.ownerStudioId !== s.player.id) continue;
-    // Fanbase decays slowly without releases (-0.05/wk)
-    f.fanbase = clamp(f.fanbase - 0.05, 0, 100);
-    // Fatigue decays steadily (-0.3/wk)
+    const weeksSince = f.lastReleaseWeek != null ? s.week - f.lastReleaseWeek : 9999;
+    // 0..2 yrs: glow (-0.04/wk). 2..5 yrs: forgetting (-0.18/wk). 5+ yrs: dormant (-0.45/wk).
+    const decay = weeksSince < 104 ? 0.04 : weeksSince < 260 ? 0.18 : 0.45;
+    // Active DLC or recent expansion slows decay.
+    const hasActiveContent = s.projects.some(
+      (p) => p.franchiseId === f.id && p.dlcs.some(
+        (d) => d.status === "in-dev" || (d.status === "released" && d.releasedWeek != null && s.week - d.releasedWeek < 12),
+      ),
+    );
+    const effectiveDecay = hasActiveContent ? decay * 0.4 : decay;
+    f.fanbase = clamp(f.fanbase - effectiveDecay, 0, 100);
+    // Fatigue burns off steadily — gives time for sequel windows to open up.
     f.fatigue = clamp(f.fatigue - 0.3, 0, 100);
   }
+
 
   // DLC progress for in-dev DLCs
   for (const p of s.projects) {
