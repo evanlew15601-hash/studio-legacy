@@ -432,7 +432,7 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const progressDelta = (staffWeekContribution * 4.5 * toolingMult) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
+    let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 0.85;
     // Engine capability acts as a soft ceiling for stage quality
     if (engine) {
       const ceiling = 40 + engine.capability * 0.6; // 40..100
@@ -694,8 +694,12 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     let projected = projectedReviewScore(s, p) ?? 60;
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
-    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, 6)), 1, 100);
+    // Critic noise: wider for unknown studios, tighter for established ones.
+    const repFactor = p.ownerStudioId === s.player.id ? s.player.reputation : 50;
+    const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
+    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
+
 
     if (p.ownerStudioId === s.player.id) {
       s.player.shippedProjectIds.push(p.id);
