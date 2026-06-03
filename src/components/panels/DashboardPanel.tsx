@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "@tanstack/react-router";
+import { GoalsWidget } from "./GoalsWidget";
+
 
 export function DashboardPanel() {
   const state = useGame((s) => s.state)!;
@@ -45,7 +47,11 @@ export function DashboardPanel() {
         )}
       </Card>
 
-      <Card className="p-4 md:col-span-2 min-w-0">
+      <div className="md:col-span-2 min-w-0">
+        <GoalsWidget />
+      </div>
+
+      <Card className="p-4 md:col-span-4 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Identity</div>
         {tags.length ? (
           <div className="flex flex-wrap gap-1.5">
@@ -53,6 +59,7 @@ export function DashboardPanel() {
           </div>
         ) : <p className="text-sm text-muted-foreground">Ship a few games to build identity.</p>}
       </Card>
+
 
       {offers.length > 0 && (
         <Card className="p-4 md:col-span-4 min-w-0">
