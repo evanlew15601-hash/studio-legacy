@@ -210,28 +210,51 @@ function projectedReviewScore(s: GameState, p: Project): number | null {
     weightTotal += weight;
   }
 
-  let score = weightedQuality / Math.max(0.001, weightTotal);
+  // Base raw quality (0..100) — but compressed: very few games are masterpieces.
+  // A perfect production gives ~85, leaving headroom for marketing/features to push higher.
+  const rawQ = weightedQuality / Math.max(0.001, weightTotal);
+  let score = 25 + rawQ * 0.65; // 25..90 envelope from raw stage quality
+
   const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
-  score += ((eraBias[p.genre] ?? 1) - 1) * 10;
+  score += ((eraBias[p.genre] ?? 1) - 1) * 6; // was 10
 
   const { researchedFeatures } = projectFeatureStats(p);
   const featureQuality = researchedFeatures.reduce((sum, feature) => sum + feature.qualityBonus, 0);
-  score += Math.min(25, featureQuality * 0.4);
-  score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
-  score -= Math.min(20, p.bugCount * 0.15 + p.technicalDebt * 0.12);
-  score += Math.min(10, p.engineStability / 15);
+  score += Math.min(10, featureQuality * 0.18); // was cap 25 @ 0.4
+  score -= Math.max(0, p.cutFeatureIds.length - 1) * 2.5;
+  score -= Math.min(28, p.bugCount * 0.22 + p.technicalDebt * 0.18);
+  score += Math.min(6, p.engineStability / 20); // was cap 10 @ /15
 
   if (p.ownerStudioId === s.player.id) {
     const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
-    // Identity STRONGLY influences review scores (up to ±15 points)
-    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.15;
-    // Opposing identity tags reduce score (if we're "buggy-ambitious", "polished" hurts us)
+    // Identity influences scores (up to ±10, was ±15)
+    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.1;
     if (p.identityTags.includes("polished") && s.player.identityVector["buggy-ambitious"] > 30) score -= 8;
     if (p.identityTags.includes("experimental") && s.player.identityVector["reliable-rpg"] > 40) score -= 6;
+
+    // --- Inexperience penalty ---
+    // Rookie studios get critically dismissed. Easing off as catalog grows.
+    const shipped = s.player.shippedProjectIds.length;
+    const rookiePenalty = shipped === 0 ? 14 : shipped === 1 ? 9 : shipped === 2 ? 5 : shipped < 5 ? 2 : 0;
+    score -= rookiePenalty;
+
+    // Studio reputation softly raises the score ceiling.
+    // Low rep (≤20) caps reviews at ~78; rep 100 lifts cap to 100.
+    const repCap = 78 + Math.min(22, s.player.reputation * 0.22);
+    if (score > repCap) score = repCap - (score - repCap) * 0.15;
+
+    // Overscoped solo / understaffed projects can't earn a masterpiece.
+    const team = s.staff.filter((st) => st.assignedProjectId === p.id).length;
+    const expectedTeam = p.scope === "small" ? 2 : p.scope === "medium" ? 5 : p.scope === "large" ? 9 : 14;
+    if (team > 0 && team < expectedTeam) {
+      const understaff = (expectedTeam - team) / expectedTeam; // 0..1
+      score -= understaff * 12;
+    }
   }
 
   return clamp(Math.round(score), 1, 100);
 }
+
 
 function pushWeekReport(p: Project, report: ProjectWeekReport) {
   p.lastWeekReport = report;
@@ -409,7 +432,7 @@ export function projectPipelineSystem(s: GameState, ctx: SysCtx) {
     const progressDelta = (staffWeekContribution * 4.5 * toolingMult) / (budgetWeeks * complexityMultiplier * platformPenalty * certificationFactor);
     p.stageProgress = clamp(p.stageProgress + progressDelta, 0, 1);
 
-    let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 1.25;
+    let qualityDelta = (qualitySum / Math.max(1, team.length)) * progressDelta * 0.85;
     // Engine capability acts as a soft ceiling for stage quality
     if (engine) {
       const ceiling = 40 + engine.capability * 0.6; // 40..100
@@ -671,8 +694,12 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     let projected = projectedReviewScore(s, p) ?? 60;
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
-    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, 6)), 1, 100);
+    // Critic noise: wider for unknown studios, tighter for established ones.
+    const repFactor = p.ownerStudioId === s.player.id ? s.player.reputation : 50;
+    const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
+    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
+
 
     if (p.ownerStudioId === s.player.id) {
       s.player.shippedProjectIds.push(p.id);
@@ -916,14 +943,24 @@ export const publisherSystem = publisherOfferSystem;
 // ---------- 6b. Franchise + DLC system ----------
 
 export function franchiseAndDlcSystem(s: GameState, _ctx: SysCtx) {
-  // Franchise fatigue/fanbase decay
+  // Franchise fatigue/fanbase decay — neglected IP loses fans faster than tended IP.
   for (const f of s.franchises) {
     if (f.ownerStudioId !== s.player.id) continue;
-    // Fanbase decays slowly without releases (-0.05/wk)
-    f.fanbase = clamp(f.fanbase - 0.05, 0, 100);
-    // Fatigue decays steadily (-0.3/wk)
+    const weeksSince = f.lastReleaseWeek != null ? s.week - f.lastReleaseWeek : 9999;
+    // 0..2 yrs: glow (-0.04/wk). 2..5 yrs: forgetting (-0.18/wk). 5+ yrs: dormant (-0.45/wk).
+    const decay = weeksSince < 104 ? 0.04 : weeksSince < 260 ? 0.18 : 0.45;
+    // Active DLC or recent expansion slows decay.
+    const hasActiveContent = s.projects.some(
+      (p) => p.franchiseId === f.id && p.dlcs.some(
+        (d) => d.status === "in-dev" || (d.status === "released" && d.releasedWeek != null && s.week - d.releasedWeek < 12),
+      ),
+    );
+    const effectiveDecay = hasActiveContent ? decay * 0.4 : decay;
+    f.fanbase = clamp(f.fanbase - effectiveDecay, 0, 100);
+    // Fatigue burns off steadily — gives time for sequel windows to open up.
     f.fatigue = clamp(f.fatigue - 0.3, 0, 100);
   }
+
 
   // DLC progress for in-dev DLCs
   for (const p of s.projects) {
