@@ -210,28 +210,51 @@ function projectedReviewScore(s: GameState, p: Project): number | null {
     weightTotal += weight;
   }
 
-  let score = weightedQuality / Math.max(0.001, weightTotal);
+  // Base raw quality (0..100) — but compressed: very few games are masterpieces.
+  // A perfect production gives ~85, leaving headroom for marketing/features to push higher.
+  const rawQ = weightedQuality / Math.max(0.001, weightTotal);
+  let score = 25 + rawQ * 0.65; // 25..90 envelope from raw stage quality
+
   const eraBias = ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {};
-  score += ((eraBias[p.genre] ?? 1) - 1) * 10;
+  score += ((eraBias[p.genre] ?? 1) - 1) * 6; // was 10
 
   const { researchedFeatures } = projectFeatureStats(p);
   const featureQuality = researchedFeatures.reduce((sum, feature) => sum + feature.qualityBonus, 0);
-  score += Math.min(25, featureQuality * 0.4);
-  score -= Math.max(0, p.cutFeatureIds.length - 1) * 2;
-  score -= Math.min(20, p.bugCount * 0.15 + p.technicalDebt * 0.12);
-  score += Math.min(10, p.engineStability / 15);
+  score += Math.min(10, featureQuality * 0.18); // was cap 25 @ 0.4
+  score -= Math.max(0, p.cutFeatureIds.length - 1) * 2.5;
+  score -= Math.min(28, p.bugCount * 0.22 + p.technicalDebt * 0.18);
+  score += Math.min(6, p.engineStability / 20); // was cap 10 @ /15
 
   if (p.ownerStudioId === s.player.id) {
     const tags = IDENTITY_TAGS_FROM_PROJECT({ genre: p.genre, scope: p.scope, reviewScore: 70 });
-    // Identity STRONGLY influences review scores (up to ±15 points)
-    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.15;
-    // Opposing identity tags reduce score (if we're "buggy-ambitious", "polished" hurts us)
+    // Identity influences scores (up to ±10, was ±15)
+    for (const t of tags) score += (s.player.identityVector[t] ?? 0) * 0.1;
     if (p.identityTags.includes("polished") && s.player.identityVector["buggy-ambitious"] > 30) score -= 8;
     if (p.identityTags.includes("experimental") && s.player.identityVector["reliable-rpg"] > 40) score -= 6;
+
+    // --- Inexperience penalty ---
+    // Rookie studios get critically dismissed. Easing off as catalog grows.
+    const shipped = s.player.shippedProjectIds.length;
+    const rookiePenalty = shipped === 0 ? 14 : shipped === 1 ? 9 : shipped === 2 ? 5 : shipped < 5 ? 2 : 0;
+    score -= rookiePenalty;
+
+    // Studio reputation softly raises the score ceiling.
+    // Low rep (≤20) caps reviews at ~78; rep 100 lifts cap to 100.
+    const repCap = 78 + Math.min(22, s.player.reputation * 0.22);
+    if (score > repCap) score = repCap - (score - repCap) * 0.15;
+
+    // Overscoped solo / understaffed projects can't earn a masterpiece.
+    const team = s.staff.filter((st) => st.assignedProjectId === p.id).length;
+    const expectedTeam = p.scope === "small" ? 2 : p.scope === "medium" ? 5 : p.scope === "large" ? 9 : 14;
+    if (team > 0 && team < expectedTeam) {
+      const understaff = (expectedTeam - team) / expectedTeam; // 0..1
+      score -= understaff * 12;
+    }
   }
 
   return clamp(Math.round(score), 1, 100);
 }
+
 
 function pushWeekReport(p: Project, report: ProjectWeekReport) {
   p.lastWeekReport = report;
