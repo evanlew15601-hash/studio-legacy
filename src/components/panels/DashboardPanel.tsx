@@ -19,12 +19,22 @@ export function DashboardPanel() {
   const recentLog = state.log.slice(0, 10);
   const offers = state.publisherOffers;
 
+  const ownedFranchises = state.franchises.filter((f) => f.ownerStudioId === p.id);
+  const totalFanbase = ownedFranchises.reduce((a, f) => a + f.fanbase, 0);
+  const avgFanbase = ownedFranchises.length ? Math.round(totalFanbase / ownedFranchises.length) : 0;
+  const topFr = ownedFranchises.slice().sort((a, b) => b.fanbase - a.fanbase)[0];
+
   return (
     <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 min-w-0">
       <KpiCard label="Cash" value={`$${Math.round(p.cash).toLocaleString()}`} sub={`Burn $${burn.toLocaleString()}/wk`} />
       <KpiCard label="Reputation" value={Math.round(p.reputation)} sub={<Progress value={p.reputation} className="mt-1.5 h-1.5" />} />
-      <KpiCard label="Staff" value={state.staff.length} sub={`${state.staff.filter((s) => s.assignedProjectId).length} assigned`} />
+      <KpiCard
+        label="Fanbase"
+        value={ownedFranchises.length ? `${avgFanbase}` : "—"}
+        sub={topFr ? `${ownedFranchises.length} IP · top: ${topFr.name} ${Math.round(topFr.fanbase)}` : "No franchises yet"}
+      />
       <KpiCard label="Projects" value={`${active.length}`} sub={`${shipped.length} shipped`} />
+
 
       <Card className="p-4 md:col-span-2 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Active projects</div>
