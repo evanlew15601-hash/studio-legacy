@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { FinanceCharts } from "./Charts";
 
 export function FinancePanel() {
   const state = useGame((s) => s.state)!;
