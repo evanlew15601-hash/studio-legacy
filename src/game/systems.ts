@@ -708,7 +708,7 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
     cash: Math.round(s.player.cash),
     revenue: Math.round(totalRevenue),
     expenses: Math.round(expenses),
-    units: 0,
+    units: weekUnits,
     reputation: Math.round(s.player.reputation),
     staffCount: s.staff.length,
     activeProjects,
