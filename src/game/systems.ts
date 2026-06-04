@@ -949,6 +949,8 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
       // (we just let it be — expected will round to 0)
     }
   }
+  // Stash this tick's unit total so financeSystem can record it.
+  (s as any).__weekUnits = weekUnitsTotal;
 }
 
 // ---------- 6. Publisher offers (player decides) ----------
