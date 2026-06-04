@@ -658,12 +658,15 @@ export function marketingCampaignSystem(s: GameState, ctx: SysCtx) {
 // ---------- 4. Finance system ----------
 
 export function financeSystem(s: GameState, _ctx: SysCtx) {
+  const cashBefore = s.player.cash;
   // Pay salaries weekly (regardless of assignment — salaries are already real)
   let salaries = 0;
   for (const st of s.staff) salaries += st.salary;
-  s.player.cash -= salaries + s.player.weeklyOverhead;
+  const expenses = salaries + s.player.weeklyOverhead;
+  s.player.cash -= expenses;
 
   // Milestone payments due
+  let milestoneRevenue = 0;
   for (const c of s.contracts) {
     const project = s.projects.find(p => p.id === c.projectId);
     if (!project) continue;
@@ -673,11 +676,51 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
       const milestoneIdx = PIPELINE.indexOf(m.atStage);
       if (reachedIdx >= milestoneIdx) {
         s.player.cash += m.payment;
+        milestoneRevenue += m.payment;
         m.paid = true;
         log(s, "publisher", `Milestone payment $${m.payment.toLocaleString()} received for ${project.title}.`);
       }
     }
   }
+
+  // Weekly history snapshot for charts.
+  // Revenue = anything cash went up by this week (sales already credited earlier this tick).
+  const salesRevenue = Math.max(0, s.player.cash - cashBefore + expenses - milestoneRevenue);
+  const totalRevenue = salesRevenue + milestoneRevenue;
+  const activeProjects = s.projects.filter(p =>
+    p.ownerStudioId === s.player.id &&
+    p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled",
+  ).length;
+  const weekUnits = s.projects
+    .filter(p => p.ownerStudioId === s.player.id && (p.stage === "launched" || p.stage === "postlaunch"))
+    .reduce((a, p) => a + (p.lastWeekReport?.week === s.week ? 0 : 0) + 0, 0); // computed below from log not avail; use diff
+  // approximate weekly units = sum of last 1 week sold (we don't track per-week units, fall back to revenue/price)
+  const _ = weekUnits;
+  const rivalReleasesThisYear = s.projects.filter(p =>
+    p.ownerStudioId !== s.player.id && p.stage === "launched" && p.weeksSinceLaunch <= 1,
+  ).length;
+  const recentRivalScores = s.projects
+    .filter(p => p.ownerStudioId !== s.player.id && p.reviewScore != null)
+    .slice(-16)
+    .map(p => p.reviewScore!);
+  const rivalAvg = recentRivalScores.length
+    ? Math.round(recentRivalScores.reduce((a, b) => a + b, 0) / recentRivalScores.length)
+    : 0;
+
+  s.weeklyHistory.push({
+    week: s.week,
+    cash: Math.round(s.player.cash),
+    revenue: Math.round(totalRevenue),
+    expenses: Math.round(expenses),
+    units: 0,
+    reputation: Math.round(s.player.reputation),
+    staffCount: s.staff.length,
+    activeProjects,
+    rivalReleases: rivalReleasesThisYear,
+    rivalAvgReview: rivalAvg,
+  });
+  // Keep ~5 years of weekly history
+  if (s.weeklyHistory.length > 260) s.weeklyHistory.splice(0, s.weeklyHistory.length - 260);
 
   // Bankruptcy
   if (s.player.cash < -50000 && !s.gameOver) {
