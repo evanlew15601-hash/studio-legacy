@@ -55,7 +55,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     seed,
     rngState: 0,
     week: 0,
@@ -89,6 +89,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     log: [{ week: 0, kind: "info", text: `${opts.studioName} founded as a ${preset.label.toLowerCase()}.` }],
     pendingEvents: [],
     engines: [starterEngine],
+    weeklyHistory: [],
     gameOver: false,
   };
 

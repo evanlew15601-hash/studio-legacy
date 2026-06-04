@@ -2,11 +2,16 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 6;
+export const CURRENT_SCHEMA = 7;
 
 export function migrate(state: any): GameState {
-  // Engines slice required a model rewrite; older saves are dropped.
-  if (!state || state.schemaVersion !== CURRENT_SCHEMA) {
+  if (!state) throw new Error("No save.");
+  // v6 -> v7: additive — weekly history series for charts.
+  if (state.schemaVersion === 6) {
+    state.weeklyHistory = [];
+    state.schemaVersion = 7;
+  }
+  if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
   }
   return state as GameState;

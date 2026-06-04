@@ -658,12 +658,15 @@ export function marketingCampaignSystem(s: GameState, ctx: SysCtx) {
 // ---------- 4. Finance system ----------
 
 export function financeSystem(s: GameState, _ctx: SysCtx) {
+  const cashBefore = s.player.cash;
   // Pay salaries weekly (regardless of assignment — salaries are already real)
   let salaries = 0;
   for (const st of s.staff) salaries += st.salary;
-  s.player.cash -= salaries + s.player.weeklyOverhead;
+  const expenses = salaries + s.player.weeklyOverhead;
+  s.player.cash -= expenses;
 
   // Milestone payments due
+  let milestoneRevenue = 0;
   for (const c of s.contracts) {
     const project = s.projects.find(p => p.id === c.projectId);
     if (!project) continue;
@@ -673,11 +676,47 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
       const milestoneIdx = PIPELINE.indexOf(m.atStage);
       if (reachedIdx >= milestoneIdx) {
         s.player.cash += m.payment;
+        milestoneRevenue += m.payment;
         m.paid = true;
         log(s, "publisher", `Milestone payment $${m.payment.toLocaleString()} received for ${project.title}.`);
       }
     }
   }
+
+  // Weekly history snapshot for charts.
+  const salesRevenue = Math.max(0, s.player.cash - cashBefore + expenses - milestoneRevenue);
+  const totalRevenue = salesRevenue + milestoneRevenue;
+  const activeProjects = s.projects.filter(p =>
+    p.ownerStudioId === s.player.id &&
+    p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled",
+  ).length;
+  const weekUnits = (s as any).__weekUnits ?? 0;
+  (s as any).__weekUnits = 0;
+  const rivalReleasesThisYear = s.projects.filter(p =>
+    p.ownerStudioId !== s.player.id && p.stage === "launched" && p.weeksSinceLaunch <= 1,
+  ).length;
+  const recentRivalScores = s.projects
+    .filter(p => p.ownerStudioId !== s.player.id && p.reviewScore != null)
+    .slice(-16)
+    .map(p => p.reviewScore!);
+  const rivalAvg = recentRivalScores.length
+    ? Math.round(recentRivalScores.reduce((a, b) => a + b, 0) / recentRivalScores.length)
+    : 0;
+
+  s.weeklyHistory.push({
+    week: s.week,
+    cash: Math.round(s.player.cash),
+    revenue: Math.round(totalRevenue),
+    expenses: Math.round(expenses),
+    units: weekUnits,
+    reputation: Math.round(s.player.reputation),
+    staffCount: s.staff.length,
+    activeProjects,
+    rivalReleases: rivalReleasesThisYear,
+    rivalAvgReview: rivalAvg,
+  });
+  // Keep ~5 years of weekly history
+  if (s.weeklyHistory.length > 260) s.weeklyHistory.splice(0, s.weeklyHistory.length - 260);
 
   // Bankruptcy
   if (s.player.cash < -50000 && !s.gameOver) {
@@ -691,11 +730,25 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
 export function reviewSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
-    let projected = projectedReviewScore(s, p) ?? 60;
+    let projected: number;
+    if (p.ownerStudioId === s.player.id) {
+      projected = projectedReviewScore(s, p) ?? 60;
+    } else {
+      // AI studios: reputation/tier-driven baseline so established rivals
+      // ship competitive games. Their internal stage quality is a noisy
+      // approximation, so we anchor on the studio profile.
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      const tierBonus = ai?.tier === "aaa" ? 14 : ai?.tier === "aa" ? 8 : ai?.tier === "indie" ? 2 : 0;
+      const repAnchor = 42 + (ai?.reputation ?? 30) * 0.45; // rep 30 -> 55, rep 80 -> 78
+      const eraBias = ((ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {})[p.genre] ?? 1);
+      projected = repAnchor + tierBonus + (eraBias - 1) * 8;
+    }
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     // Critic noise: wider for unknown studios, tighter for established ones.
-    const repFactor = p.ownerStudioId === s.player.id ? s.player.reputation : 50;
+    const repFactor = p.ownerStudioId === s.player.id
+      ? s.player.reputation
+      : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
     const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
     p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
@@ -751,6 +804,15 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
         if (fr) p.fanbaseBoost = clamp(fr.fanbase / 100, 0, 1);
       }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
+    } else {
+      // Rival reputation drifts with their review performance
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      if (ai) {
+        ai.reputation = clamp(ai.reputation + (p.reviewScore - 60) / 6, 0, 100);
+        // Tier promotion as reputation grows
+        if (ai.tier === "indie" && ai.reputation > 55) ai.tier = "aa";
+        else if (ai.tier === "aa" && ai.reputation > 78) ai.tier = "aaa";
+      }
     }
   }
 }
@@ -820,6 +882,7 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
+  let weekUnitsTotal = 0;
   for (const p of s.projects) {
     if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
     p.weeksSinceLaunch += 1;
@@ -828,6 +891,7 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const expected = expectedWeeklyUnits(s, p);
     const weekUnits = Math.max(0, Math.round(expected * (0.8 + ctx.rng.next() * 0.4)));
     p.unitsSold += weekUnits;
+    weekUnitsTotal += weekUnits;
     const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
     let revenue = weekUnits * price;
     // Critical bugs drive refunds (worst in opening weeks)
@@ -881,6 +945,8 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
       // (we just let it be — expected will round to 0)
     }
   }
+  // Stash this tick's unit total so financeSystem can record it.
+  (s as any).__weekUnits = weekUnitsTotal;
 }
 
 // ---------- 6. Publisher offers (player decides) ----------

@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { FinanceCharts } from "./Charts";
 
 export function FinancePanel() {
   const state = useGame((s) => s.state)!;
@@ -19,6 +20,10 @@ export function FinancePanel() {
       <Stat label="Weekly burn" value={`$${burn.toLocaleString()}`} sub={`Salaries $${salaryBurn.toLocaleString()} · Overhead $${p.weeklyOverhead.toLocaleString()}`} />
       <Stat label="Runway" value={runway === 999 ? "∞" : `${runway} weeks`} />
       <Stat label="Marketing committed" value={`$${totalMarketingScheduled.toLocaleString()}`} sub="Across all upcoming weeks" />
+
+      <FinanceCharts />
+
+
 
       <Card className="p-0 min-w-0 overflow-x-auto md:col-span-2 xl:col-span-4">
         <div className="p-3 border-b border-border"><h3 className="font-semibold text-sm">Projects — financial</h3></div>
