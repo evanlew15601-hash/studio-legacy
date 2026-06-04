@@ -354,5 +354,19 @@ export interface GameState {
   log: LogEntry[];
   pendingEvents: GameEvent[];
   engines: Engine[];               // player-owned engines (proprietary built + licensed instances)
+  weeklyHistory: WeeklyHistoryEntry[]; // append-only weekly snapshots for charts
   gameOver: false | { reason: string; week: number };
+}
+
+export interface WeeklyHistoryEntry {
+  week: number;
+  cash: number;
+  revenue: number;
+  expenses: number;
+  units: number;
+  reputation: number;
+  staffCount: number;
+  activeProjects: number;
+  rivalReleases: number;
+  rivalAvgReview: number; // running avg of last 16 rival releases
 }
