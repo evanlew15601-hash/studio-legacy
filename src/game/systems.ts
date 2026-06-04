@@ -765,6 +765,15 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
         if (fr) p.fanbaseBoost = clamp(fr.fanbase / 100, 0, 1);
       }
       for (const st of s.staff) if (st.assignedProjectId === p.id) st.assignedProjectId = null;
+    } else {
+      // Rival reputation drifts with their review performance
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      if (ai) {
+        ai.reputation = clamp(ai.reputation + (p.reviewScore - 60) / 6, 0, 100);
+        // Tier promotion as reputation grows
+        if (ai.tier === "indie" && ai.reputation > 55) ai.tier = "aa";
+        else if (ai.tier === "aa" && ai.reputation > 78) ai.tier = "aaa";
+      }
     }
   }
 }
