@@ -89,6 +89,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     log: [{ week: 0, kind: "info", text: `${opts.studioName} founded as a ${preset.label.toLowerCase()}.` }],
     pendingEvents: [],
     engines: [starterEngine],
+    weeklyHistory: [],
     gameOver: false,
   };
 
