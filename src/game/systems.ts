@@ -886,6 +886,7 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
+  let weekUnitsTotal = 0;
   for (const p of s.projects) {
     if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
     p.weeksSinceLaunch += 1;
@@ -894,6 +895,7 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const expected = expectedWeeklyUnits(s, p);
     const weekUnits = Math.max(0, Math.round(expected * (0.8 + ctx.rng.next() * 0.4)));
     p.unitsSold += weekUnits;
+    weekUnitsTotal += weekUnits;
     const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
     let revenue = weekUnits * price;
     // Critical bugs drive refunds (worst in opening weeks)
