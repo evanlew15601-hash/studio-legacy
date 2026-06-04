@@ -684,18 +684,14 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
   }
 
   // Weekly history snapshot for charts.
-  // Revenue = anything cash went up by this week (sales already credited earlier this tick).
   const salesRevenue = Math.max(0, s.player.cash - cashBefore + expenses - milestoneRevenue);
   const totalRevenue = salesRevenue + milestoneRevenue;
   const activeProjects = s.projects.filter(p =>
     p.ownerStudioId === s.player.id &&
     p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled",
   ).length;
-  const weekUnits = s.projects
-    .filter(p => p.ownerStudioId === s.player.id && (p.stage === "launched" || p.stage === "postlaunch"))
-    .reduce((a, p) => a + (p.lastWeekReport?.week === s.week ? 0 : 0) + 0, 0); // computed below from log not avail; use diff
-  // approximate weekly units = sum of last 1 week sold (we don't track per-week units, fall back to revenue/price)
-  const _ = weekUnits;
+  const weekUnits = (s as any).__weekUnits ?? 0;
+  (s as any).__weekUnits = 0;
   const rivalReleasesThisYear = s.projects.filter(p =>
     p.ownerStudioId !== s.player.id && p.stage === "launched" && p.weeksSinceLaunch <= 1,
   ).length;
