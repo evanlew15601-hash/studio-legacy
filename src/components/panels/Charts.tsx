@@ -1,0 +1,155 @@
+import { useGame } from "@/game/store";
+import { Card } from "@/components/ui/card";
+import {
+  ResponsiveContainer, LineChart, Line, AreaChart, Area, BarChart, Bar,
+  XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+} from "recharts";
+
+const axisProps = {
+  stroke: "hsl(var(--muted-foreground))",
+  tick: { fontSize: 10, fill: "hsl(var(--muted-foreground))" },
+};
+const tooltipStyle = {
+  contentStyle: {
+    background: "hsl(var(--popover))",
+    border: "1px solid hsl(var(--border))",
+    borderRadius: 6,
+    fontSize: 12,
+  },
+  labelStyle: { color: "hsl(var(--foreground))" },
+};
+
+function compact(n: number) {
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(0)}k`;
+  return `${Math.round(n)}`;
+}
+
+export function FinanceCharts() {
+  const state = useGame((s) => s.state)!;
+  const data = state.weeklyHistory.slice(-156); // last 3 years
+
+  if (data.length < 2) {
+    return (
+      <Card className="p-4 md:col-span-2 xl:col-span-4">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Charts</div>
+        <p className="text-sm text-muted-foreground">Advance a few weeks to see trends.</p>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card className="p-3 md:col-span-2 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Cash over time</div>
+        <ResponsiveContainer width="100%" height={180}>
+          <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="week" {...axisProps} />
+            <YAxis tickFormatter={compact} {...axisProps} width={48} />
+            <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} {...tooltipStyle} />
+            <Area type="monotone" dataKey="cash" stroke="hsl(var(--primary))" fill="hsl(var(--primary) / 0.18)" />
+          </AreaChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card className="p-3 md:col-span-2 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Revenue vs expenses</div>
+        <ResponsiveContainer width="100%" height={180}>
+          <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="week" {...axisProps} />
+            <YAxis tickFormatter={compact} {...axisProps} width={48} />
+            <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} {...tooltipStyle} />
+            <Legend wrapperStyle={{ fontSize: 10 }} />
+            <Line type="monotone" dataKey="revenue" stroke="hsl(142 70% 45%)" dot={false} strokeWidth={2} />
+            <Line type="monotone" dataKey="expenses" stroke="hsl(0 70% 55%)" dot={false} strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card className="p-3 md:col-span-2 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Units sold per week</div>
+        <ResponsiveContainer width="100%" height={160}>
+          <BarChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="week" {...axisProps} />
+            <YAxis tickFormatter={compact} {...axisProps} width={48} />
+            <Tooltip formatter={(v: number) => `${v.toLocaleString()} units`} {...tooltipStyle} />
+            <Bar dataKey="units" fill="hsl(var(--primary) / 0.7)" />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card className="p-3 md:col-span-2 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Reputation & staff</div>
+        <ResponsiveContainer width="100%" height={160}>
+          <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="week" {...axisProps} />
+            <YAxis yAxisId="left" {...axisProps} width={36} />
+            <YAxis yAxisId="right" orientation="right" {...axisProps} width={28} />
+            <Tooltip {...tooltipStyle} />
+            <Legend wrapperStyle={{ fontSize: 10 }} />
+            <Line yAxisId="left" type="monotone" dataKey="reputation" stroke="hsl(var(--primary))" dot={false} strokeWidth={2} />
+            <Line yAxisId="right" type="monotone" dataKey="staffCount" stroke="hsl(38 90% 55%)" dot={false} strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      </Card>
+    </>
+  );
+}
+
+export function MarketCharts() {
+  const state = useGame((s) => s.state)!;
+  const data = state.weeklyHistory.slice(-156);
+
+  // Rival score histogram (last 30 launched rival games)
+  const rivalScores = state.projects
+    .filter((p) => p.ownerStudioId !== state.player.id && p.reviewScore != null)
+    .slice(-30)
+    .map((p) => p.reviewScore!);
+  const buckets = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90].map((lo) => ({
+    band: `${lo}-${lo + 9}`,
+    count: rivalScores.filter((s) => s >= lo && s < lo + 10).length,
+  }));
+
+  return (
+    <>
+      <Card className="p-3 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Rival review average (rolling)</div>
+        {data.length < 2 ? (
+          <p className="text-sm text-muted-foreground">No data yet.</p>
+        ) : (
+          <ResponsiveContainer width="100%" height={180}>
+            <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="week" {...axisProps} />
+              <YAxis domain={[0, 100]} {...axisProps} width={32} />
+              <Tooltip {...tooltipStyle} />
+              <Line type="monotone" dataKey="rivalAvgReview" stroke="hsl(var(--primary))" dot={false} strokeWidth={2} name="Rival avg" />
+              <Line type="monotone" dataKey="reputation" stroke="hsl(38 90% 55%)" dot={false} strokeWidth={2} name="Your rep" />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </Card>
+
+      <Card className="p-3 xl:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5 px-1">Rival review distribution (last 30)</div>
+        {rivalScores.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No rival releases yet.</p>
+        ) : (
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={buckets} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="band" {...axisProps} />
+              <YAxis allowDecimals={false} {...axisProps} width={28} />
+              <Tooltip {...tooltipStyle} />
+              <Bar dataKey="count" fill="hsl(var(--primary) / 0.7)" />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </Card>
+    </>
+  );
+}
