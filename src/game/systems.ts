@@ -691,11 +691,25 @@ export function financeSystem(s: GameState, _ctx: SysCtx) {
 export function reviewSystem(s: GameState, ctx: SysCtx) {
   for (const p of s.projects) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
-    let projected = projectedReviewScore(s, p) ?? 60;
+    let projected: number;
+    if (p.ownerStudioId === s.player.id) {
+      projected = projectedReviewScore(s, p) ?? 60;
+    } else {
+      // AI studios: reputation/tier-driven baseline so established rivals
+      // ship competitive games. Their internal stage quality is a noisy
+      // approximation, so we anchor on the studio profile.
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      const tierBonus = ai?.tier === "aaa" ? 14 : ai?.tier === "aa" ? 8 : ai?.tier === "indie" ? 2 : 0;
+      const repAnchor = 42 + (ai?.reputation ?? 30) * 0.45; // rep 30 -> 55, rep 80 -> 78
+      const eraBias = ((ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {})[p.genre] ?? 1);
+      projected = repAnchor + tierBonus + (eraBias - 1) * 8;
+    }
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     // Critic noise: wider for unknown studios, tighter for established ones.
-    const repFactor = p.ownerStudioId === s.player.id ? s.player.reputation : 50;
+    const repFactor = p.ownerStudioId === s.player.id
+      ? s.player.reputation
+      : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
     const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
     p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
