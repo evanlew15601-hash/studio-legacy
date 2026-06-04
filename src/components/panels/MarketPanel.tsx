@@ -15,6 +15,7 @@ export function MarketPanel() {
 
   return (
     <div className="grid gap-3 grid-cols-1 xl:grid-cols-2 min-w-0">
+      <MarketCharts />
       <Card className="p-4 min-w-0">
         <h3 className="font-semibold mb-2 text-sm">Genre demand · {state.market.era}</h3>
         <div className="space-y-1.5">
