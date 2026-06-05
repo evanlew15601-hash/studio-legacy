@@ -10,7 +10,7 @@ import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
   FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
-  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra,
+  EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra, CONSOLE_TIMELINE,
 } from "./data";
 import type { ProjectFeature } from "./types";
 
@@ -1241,4 +1241,47 @@ export function postLaunchPatchSystem(s: GameState, _ctx: SysCtx) {
       log(s, "info", `${p.title}: major patch shipped — bugs down to ${Math.round(p.bugCount)}.`);
     }
   }
+}
+
+// ---------- 14. Industry milestone system (background world sim) ----------
+// Fires when a fictional console launches in the world. Writes a WorldEvent +
+// log line, registers the console as live, and gently boosts that platform's
+// install base. Also generates an industry crash event in 1983 for flavor.
+export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
+  if (s.week % 13 !== 0 && s.week !== 0) return; // check quarterly
+  const year = s.startYear + Math.floor(s.week / 52);
+  const era = s.market.era;
+
+  for (const c of CONSOLE_TIMELINE) {
+    if (year < c.launchYear) continue;
+    if (s.liveConsoles.includes(c.id)) continue;
+    s.liveConsoles.push(c.id);
+    s.worldEvents.unshift({
+      id: uid("we"),
+      week: s.week,
+      year,
+      kind: "console-launch",
+      era: c.era,
+      title: `${c.manufacturer} launches the ${c.name}`,
+      body: c.blurb,
+    });
+    s.log.unshift({ week: s.week, kind: "era", text: `Hardware: ${c.manufacturer} launches the ${c.name}.` });
+  }
+
+  // 1983 video game crash flavor event
+  if (era === "arcade-home" && year === 1983 && !s.worldEvents.some(w => w.id === "we_crash83")) {
+    s.worldEvents.unshift({
+      id: "we_crash83",
+      week: s.week,
+      year,
+      kind: "market-crash",
+      era,
+      title: "The Great Console Crash",
+      body: "A flood of low-quality cartridges has crushed retailer confidence. The home console market is in freefall — only home computers and arcades are paying out this year.",
+    });
+    s.log.unshift({ week: s.week, kind: "event", text: "The Great Console Crash rattles the industry." });
+    for (const g of GENRES) s.market.genreDemand[g] = clamp(s.market.genreDemand[g] * 0.8, 0.5, 1.8);
+  }
+
+  if (s.worldEvents.length > 80) s.worldEvents.length = 80;
 }

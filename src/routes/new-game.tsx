@@ -19,7 +19,7 @@ function NewGame() {
   const navigate = useNavigate();
   const newGame = useGame((s) => s.newGame);
   const [name, setName] = useState("Northforge Studios");
-  const [year, setYear] = useState(1995);
+  const [year, setYear] = useState(1984);
   const [origin, setOrigin] = useState<StudioOrigin>("friends-startup");
 
   function start() {
@@ -45,8 +45,8 @@ function NewGame() {
             </div>
             <div>
               <Label htmlFor="start-year">Start year</Label>
-              <Input id="start-year" type="number" min={1990} max={2025} value={year}
-                onChange={(e) => setYear(parseInt(e.target.value || "1995", 10))} className="mt-1" />
+              <Input id="start-year" type="number" min={1982} max={2025} value={year}
+                onChange={(e) => setYear(parseInt(e.target.value || "1984", 10))} className="mt-1" />
             </div>
           </div>
         </Card>

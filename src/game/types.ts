@@ -301,12 +301,22 @@ export interface MarketState {
 }
 
 export type TechEra =
-  | "16bit" | "early-3d" | "hd-online" | "mobile-rise"
+  | "arcade-home" | "8bit-console" | "16bit" | "early-3d" | "hd-online" | "mobile-rise"
   | "live-service" | "streaming" | "ai-tools";
 
 export const ERA_ORDER: TechEra[] = [
-  "16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools",
+  "arcade-home","8bit-console","16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools",
 ];
+
+export interface WorldEvent {
+  id: string;
+  week: number;
+  year: number;
+  kind: "console-launch" | "console-discontinue" | "market-crash" | "tech-breakthrough" | "industry" | "rival-milestone";
+  title: string;
+  body: string;
+  era: TechEra;
+}
 
 export type Platform = "pc" | "playstation" | "xbox" | "nintendo" | "mobile" | "vr";
 
@@ -355,6 +365,8 @@ export interface GameState {
   pendingEvents: GameEvent[];
   engines: Engine[];               // player-owned engines (proprietary built + licensed instances)
   weeklyHistory: WeeklyHistoryEntry[]; // append-only weekly snapshots for charts
+  worldEvents: WorldEvent[];       // background industry simulation log (most-recent-first)
+  liveConsoles: string[];          // currently-on-sale fictional console IDs
   gameOver: false | { reason: string; week: number };
 }
 
