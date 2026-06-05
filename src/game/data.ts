@@ -61,6 +61,8 @@ export const AI_STUDIO_NAMES = [
 ];
 
 export const ERA_TIMELINE: { era: TechEra; startYear: number }[] = [
+  { era: "arcade-home",   startYear: 1982 },
+  { era: "8bit-console",  startYear: 1985 },
   { era: "16bit",         startYear: 1990 },
   { era: "early-3d",      startYear: 1996 },
   { era: "hd-online",     startYear: 2005 },
@@ -71,11 +73,14 @@ export const ERA_TIMELINE: { era: TechEra; startYear: number }[] = [
 ];
 
 export const ERA_ORDER_INDEX: Record<TechEra, number> = {
-  "16bit": 0, "early-3d": 1, "hd-online": 2, "mobile-rise": 3, "live-service": 4, "streaming": 5, "ai-tools": 6,
+  "arcade-home": 0, "8bit-console": 1, "16bit": 2, "early-3d": 3, "hd-online": 4,
+  "mobile-rise": 5, "live-service": 6, "streaming": 7, "ai-tools": 8,
 };
 
 // Per-era genre demand bias (multiplier centered on 1.0)
 export const ERA_GENRE_BIAS: Record<TechEra, Partial<Record<Genre, number>>> = {
+  "arcade-home":  { platformer: 1.5, shooter: 1.3, puzzle: 1.2, action: 1.2, rpg: 0.6, narrative: 0.4, "live-service": 0.1, sports: 0.7 },
+  "8bit-console": { platformer: 1.6, action: 1.3, puzzle: 1.2, rpg: 1.0, shooter: 0.9, narrative: 0.5, "live-service": 0.2 },
   "16bit":        { platformer: 1.4, rpg: 1.2, puzzle: 1.2, shooter: 0.8, "live-service": 0.3 },
   "early-3d":     { shooter: 1.3, racing: 1.3, rpg: 1.2, platformer: 1.0 },
   "hd-online":    { shooter: 1.4, sports: 1.2, rpg: 1.2, "live-service": 1.1 },
