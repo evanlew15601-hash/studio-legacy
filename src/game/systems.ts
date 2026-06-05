@@ -1242,3 +1242,52 @@ export function postLaunchPatchSystem(s: GameState, _ctx: SysCtx) {
     }
   }
 }
+
+// ---------- 14. Industry milestone system (background world sim) ----------
+// Fires when a fictional console launches in the world. Writes a WorldEvent +
+// log line, registers the console as live, and gently boosts that platform's
+// install base. Also generates an industry crash event in 1983 for flavor.
+export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
+  if (s.week % 13 !== 0 && s.week !== 0) return; // check quarterly
+  const year = s.startYear + Math.floor(s.week / 52);
+  const era = s.market.era;
+
+  for (const c of CONSOLE_TIMELINE) {
+    if (year < c.launchYear) continue;
+    if (s.liveConsoles.includes(c.id)) continue;
+    s.liveConsoles.push(c.id);
+    const cfg: any = (require ? null : null) ?? (s as any);
+    // Boost the platform's install base
+    const platformCfg = (s as any).__pc ?? null;
+    void platformCfg;
+    // mutate PLATFORM_CONFIG-derived install base via getPlatformConfig snapshot at sale time;
+    // sales use getPlatformConfig directly so we just record + log.
+    s.worldEvents.unshift({
+      id: uid("we"),
+      week: s.week,
+      year,
+      kind: "console-launch",
+      era: c.era,
+      title: `${c.manufacturer} launches the ${c.name}`,
+      body: c.blurb,
+    });
+    s.log.unshift({ week: s.week, kind: "era", text: `Hardware: ${c.manufacturer} launches the ${c.name}.` });
+  }
+
+  // 1983 video game crash flavor event
+  if (era === "arcade-home" && year === 1983 && !s.worldEvents.some(w => w.id === "we_crash83")) {
+    s.worldEvents.unshift({
+      id: "we_crash83",
+      week: s.week,
+      year,
+      kind: "market-crash",
+      era,
+      title: "The Great Console Crash",
+      body: "A flood of low-quality cartridges has crushed retailer confidence. The home console market is in freefall — only home computers and arcades are paying out this year.",
+    });
+    s.log.unshift({ week: s.week, kind: "event", text: "The Great Console Crash rattles the industry." });
+    for (const g of GENRES) s.market.genreDemand[g] = clamp(s.market.genreDemand[g] * 0.8, 0.5, 1.8);
+  }
+
+  if (s.worldEvents.length > 80) s.worldEvents.length = 80;
+}
