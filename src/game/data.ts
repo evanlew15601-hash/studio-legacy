@@ -521,27 +521,28 @@ export function licensableEnginesForEra(era: TechEra): EngineTemplate[] {
 
 // Proprietary engine build estimate per tier — now genuinely expensive.
 export const PROPRIETARY_BUILD_TIERS: { id: string; label: string; cost: number; weeks: number; capability: number; stability: number; tooling: number }[] = [
-  { id: "basic",    label: "Basic in-house",   cost: 80000,   weeks: 16, capability: 50, stability: 40, tooling: 50 },
-  { id: "advanced", label: "Advanced in-house",cost: 350000,  weeks: 32, capability: 72, stability: 55, tooling: 65 },
-  { id: "ambitious",label: "Ambitious in-house",cost: 1200000,weeks: 52, capability: 90, stability: 50, tooling: 70 },
+  { id: "basic",    label: "Basic in-house",     cost: 220_000,  weeks: 24, capability: 48, stability: 50, tooling: 50 },
+  { id: "advanced", label: "Advanced in-house",  cost: 950_000,  weeks: 44, capability: 72, stability: 62, tooling: 68 },
+  { id: "ambitious",label: "Ambitious in-house", cost: 3_400_000,weeks: 72, capability: 90, stability: 60, tooling: 78 },
 ];
 
+// The free starter engine is intentionally crude — barely better than hand-rolled
+// assembler. Players should feel pressure to license something real or build one.
 export function makeStarterEngine(id: string, ownerStudioId: string): Engine {
-  const tpl = ENGINE_CATALOG[0];
   return {
     id,
-    name: tpl.name,
+    name: "Garage Toolchain",
     ownerStudioId,
     license: "proprietary",
-    capability: tpl.capability,
-    stability: tpl.stability,
-    tooling: tpl.tooling,
-    maturity: 60,
-    genreCompat: tpl.genreCompat,
-    weeklyMaintenance: tpl.weeklyMaintenance,
+    capability: 18,
+    stability: 38,
+    tooling: 28,
+    maturity: 35,
+    genreCompat: { puzzle: 0.05, platformer: 0.05 },
+    weeklyMaintenance: 0,
     licenseFee: 0,
     royaltyPct: 0,
-    minEra: tpl.minEra,
+    minEra: "arcade-home",
     status: "ready",
     buildProgress: 1,
     buildCostRemaining: 0,
