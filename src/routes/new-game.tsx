@@ -19,7 +19,7 @@ function NewGame() {
   const navigate = useNavigate();
   const newGame = useGame((s) => s.newGame);
   const [name, setName] = useState("Northforge Studios");
-  const [year, setYear] = useState(1995);
+  const [year, setYear] = useState(1984);
   const [origin, setOrigin] = useState<StudioOrigin>("friends-startup");
 
   function start() {
