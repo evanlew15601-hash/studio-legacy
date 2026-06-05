@@ -1256,12 +1256,6 @@ export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
     if (year < c.launchYear) continue;
     if (s.liveConsoles.includes(c.id)) continue;
     s.liveConsoles.push(c.id);
-    const cfg: any = (require ? null : null) ?? (s as any);
-    // Boost the platform's install base
-    const platformCfg = (s as any).__pc ?? null;
-    void platformCfg;
-    // mutate PLATFORM_CONFIG-derived install base via getPlatformConfig snapshot at sale time;
-    // sales use getPlatformConfig directly so we just record + log.
     s.worldEvents.unshift({
       id: uid("we"),
       week: s.week,
