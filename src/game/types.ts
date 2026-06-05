@@ -365,6 +365,8 @@ export interface GameState {
   pendingEvents: GameEvent[];
   engines: Engine[];               // player-owned engines (proprietary built + licensed instances)
   weeklyHistory: WeeklyHistoryEntry[]; // append-only weekly snapshots for charts
+  worldEvents: WorldEvent[];       // background industry simulation log (most-recent-first)
+  liveConsoles: string[];          // currently-on-sale fictional console IDs
   gameOver: false | { reason: string; week: number };
 }
 
