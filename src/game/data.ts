@@ -309,64 +309,74 @@ export function getCampaignDef(type: import("./types").MarketingCampaignType): C
 }
 
 // ---------- Platform System ----------
+// All consoles/platforms here are FICTIONAL. The Platform type IDs are kept as
+// stable internal "slot" names — they map to fictional manufacturer families:
+//   pc          -> Personal computers (Pixelworks PC family)
+//   nintendo    -> Nakama family handheld/console (Japan)
+//   playstation -> Helios Interactive home consoles
+//   xbox        -> Vanta Systems home consoles
+//   mobile      -> Smartphone platforms (Pocket OS)
+//   vr          -> Veil VR headsets
+//
+// The CURRENT MODEL name + install base evolves by era via industryMilestoneSystem.
 export const PLATFORM_CONFIG: Record<Platform, Partial<import("./types").PlatformConfig>> = {
   pc: {
     id: "pc",
-    name: "PC (Steam/Epic)",
-    installBase: 200, // millions
-    demographics: { hardcore: 0.8, casual: 0.4, indie: 0.9 },
-    marketShare: 0.25,
+    name: "Personal Computer",
+    installBase: 30,
+    demographics: { hardcore: 0.7, casual: 0.3, indie: 0.95 },
+    marketShare: 0.20,
     devCost: 1.0,
     certificationDays: 0,
-    marketTrend: 0.1,
+    marketTrend: 0.05,
+  },
+  nintendo: {
+    id: "nintendo",
+    name: "Nakama Console",
+    installBase: 40,
+    demographics: { hardcore: 0.45, casual: 0.9, indie: 0.55 },
+    marketShare: 0.25,
+    devCost: 1.2,
+    certificationDays: 5,
+    marketTrend: 0.0,
   },
   playstation: {
     id: "playstation",
-    name: "PlayStation",
-    installBase: 120,
-    demographics: { hardcore: 0.9, casual: 0.6, indie: 0.5 },
-    marketShare: 0.25,
-    devCost: 1.3,
+    name: "Helios System",
+    installBase: 80,
+    demographics: { hardcore: 0.9, casual: 0.55, indie: 0.5 },
+    marketShare: 0.28,
+    devCost: 1.4,
     certificationDays: 7,
-    marketTrend: 0.0,
+    marketTrend: 0.05,
   },
   xbox: {
     id: "xbox",
-    name: "Xbox",
-    installBase: 90,
-    demographics: { hardcore: 0.85, casual: 0.5, indie: 0.6 },
+    name: "Vanta Console",
+    installBase: 60,
+    demographics: { hardcore: 0.85, casual: 0.5, indie: 0.65 },
     marketShare: 0.18,
     devCost: 1.3,
     certificationDays: 7,
     marketTrend: 0.05,
   },
-  nintendo: {
-    id: "nintendo",
-    name: "Nintendo Switch",
-    installBase: 140,
-    demographics: { hardcore: 0.4, casual: 0.95, indie: 0.7 },
-    marketShare: 0.22,
-    devCost: 1.2,
-    certificationDays: 5,
-    marketTrend: -0.05,
-  },
   mobile: {
     id: "mobile",
-    name: "Mobile (iOS/Android)",
+    name: "Pocket Smartphones",
     installBase: 500,
-    demographics: { hardcore: 0.3, casual: 0.98, indie: 0.8 },
+    demographics: { hardcore: 0.25, casual: 0.98, indie: 0.85 },
     marketShare: 0.20,
-    devCost: 0.7,
+    devCost: 0.65,
     certificationDays: 3,
     marketTrend: 0.15,
   },
   vr: {
     id: "vr",
-    name: "VR (Meta/Steam)",
-    installBase: 25,
+    name: "Veil VR Headsets",
+    installBase: 18,
     demographics: { hardcore: 0.95, casual: 0.1, indie: 0.4 },
     marketShare: 0.02,
-    devCost: 1.8,
+    devCost: 1.9,
     certificationDays: 10,
     marketTrend: 0.20,
   },
@@ -377,15 +387,17 @@ export function getPlatformConfig(platform: Platform): import("./types").Platfor
   return base as import("./types").PlatformConfig;
 }
 
-// Platform viability by era (true = platform exists/is viable in this era)
+// Platform viability by era — earlier eras are deliberately bare.
 export const PLATFORM_ERA_AVAILABILITY: Record<TechEra, Partial<Record<Platform, boolean>>> = {
-  "16bit": { pc: false, playstation: false, xbox: false, nintendo: true, mobile: false, vr: false },
-  "early-3d": { pc: true, playstation: true, xbox: false, nintendo: true, mobile: false, vr: false },
-  "hd-online": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: false },
-  "mobile-rise": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: false },
-  "live-service": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
-  "streaming": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
-  "ai-tools": { pc: true, playstation: true, xbox: true, nintendo: true, mobile: true, vr: true },
+  "arcade-home":  { pc: true,  nintendo: false, playstation: false, xbox: false, mobile: false, vr: false },
+  "8bit-console": { pc: true,  nintendo: true,  playstation: false, xbox: false, mobile: false, vr: false },
+  "16bit":        { pc: true,  nintendo: true,  playstation: false, xbox: false, mobile: false, vr: false },
+  "early-3d":     { pc: true,  nintendo: true,  playstation: true,  xbox: false, mobile: false, vr: false },
+  "hd-online":    { pc: true,  nintendo: true,  playstation: true,  xbox: true,  mobile: true,  vr: false },
+  "mobile-rise":  { pc: true,  nintendo: true,  playstation: true,  xbox: true,  mobile: true,  vr: false },
+  "live-service": { pc: true,  nintendo: true,  playstation: true,  xbox: true,  mobile: true,  vr: true  },
+  "streaming":    { pc: true,  nintendo: true,  playstation: true,  xbox: true,  mobile: true,  vr: true  },
+  "ai-tools":     { pc: true,  nintendo: true,  playstation: true,  xbox: true,  mobile: true,  vr: true  },
 };
 
 export function platformsAvailableInEra(era: TechEra): Platform[] {
@@ -394,9 +406,52 @@ export function platformsAvailableInEra(era: TechEra): Platform[] {
   );
 }
 
+// ---------- Fictional console launch timeline ----------
+// Drives "industryMilestoneSystem" — the world keeps shipping new hardware over time.
+export interface ConsoleModel {
+  id: string;
+  platform: Platform;
+  manufacturer: string;
+  name: string;
+  era: TechEra;
+  launchYear: number;
+  installBaseGain: number; // millions added to global install base over its life
+  blurb: string;
+}
+
+export const CONSOLE_TIMELINE: ConsoleModel[] = [
+  // arcade-home (1982+)
+  { id: "px_voxel1", platform: "pc", manufacturer: "Pixelworks", name: "Pixelworks Voxel 1", era: "arcade-home", launchYear: 1982, installBaseGain: 6,  blurb: "A beige microcomputer; cassette tapes and a flicker of color." },
+  { id: "mv_apex",   platform: "pc", manufacturer: "Magnavision", name: "Magnavision Apex",   era: "arcade-home", launchYear: 1983, installBaseGain: 4,  blurb: "Family home computer with primitive sprites." },
+  // 8bit-console (1985+)
+  { id: "nk_fc",     platform: "nintendo", manufacturer: "Nakama",    name: "Nakama FC",            era: "8bit-console", launchYear: 1985, installBaseGain: 30, blurb: "An 8-bit cartridge console that revives the post-crash market." },
+  { id: "px_voxel2", platform: "pc",       manufacturer: "Pixelworks", name: "Pixelworks Voxel II", era: "8bit-console", launchYear: 1986, installBaseGain: 5,  blurb: "16-color graphics; floppy disks replace tapes." },
+  // 16bit (1990+)
+  { id: "nk_super",  platform: "nintendo", manufacturer: "Nakama",    name: "Nakama Super",          era: "16bit", launchYear: 1990, installBaseGain: 40, blurb: "16-bit color and Mode 7 — the golden era of sprites." },
+  { id: "px_fusion", platform: "pc",       manufacturer: "Pixelworks", name: "Pixelworks Fusion",    era: "16bit", launchYear: 1992, installBaseGain: 15, blurb: "Sound Blaster, VGA, and a hard drive that holds five games." },
+  // early-3d (1996+)
+  { id: "hl_orbit1", platform: "playstation", manufacturer: "Helios Interactive", name: "Helios Orbit",  era: "early-3d", launchYear: 1996, installBaseGain: 70, blurb: "CD-ROM. Polygons. Helios Interactive enters the console war." },
+  { id: "nk_n64",    platform: "nintendo",    manufacturer: "Nakama",             name: "Nakama Polygon 64", era: "early-3d", launchYear: 1996, installBaseGain: 28, blurb: "Cartridge-based 3D — fewer games, but cleaner textures." },
+  // hd-online (2005+)
+  { id: "vt_zero",   platform: "xbox",        manufacturer: "Vanta Systems",      name: "Vanta Zero",       era: "hd-online", launchYear: 2005, installBaseGain: 35, blurb: "Vanta Systems debuts an online-first HD console." },
+  { id: "hl_orbit3", platform: "playstation", manufacturer: "Helios Interactive", name: "Helios Orbit III", era: "hd-online", launchYear: 2006, installBaseGain: 60, blurb: "Blu-ray, HDMI, and a price tag that ships with controversy." },
+  { id: "nk_wave",   platform: "nintendo",    manufacturer: "Nakama",             name: "Nakama Wave",      era: "hd-online", launchYear: 2006, installBaseGain: 50, blurb: "Motion controls bring the living room into play." },
+  // mobile-rise (2010+)
+  { id: "pk_os1",    platform: "mobile",      manufacturer: "Pocket OS",          name: "Pocket OS",        era: "mobile-rise", launchYear: 2010, installBaseGain: 200, blurb: "A pocket app store turns every commuter into a player." },
+  // live-service (2015+)
+  { id: "hl_orbit4", platform: "playstation", manufacturer: "Helios Interactive", name: "Helios Orbit IV",  era: "live-service", launchYear: 2014, installBaseGain: 80, blurb: "Generational refresh; always-online by default." },
+  { id: "vt_two",    platform: "xbox",        manufacturer: "Vanta Systems",      name: "Vanta Two",        era: "live-service", launchYear: 2014, installBaseGain: 45, blurb: "Vanta doubles down on subscriptions and party chat." },
+  { id: "vl_one",    platform: "vr",          manufacturer: "Veil",               name: "Veil One",         era: "live-service", launchYear: 2016, installBaseGain: 6,  blurb: "First mainstream VR headset — tethered, but real." },
+  // streaming (2020+)
+  { id: "nk_dual",   platform: "nintendo",    manufacturer: "Nakama",             name: "Nakama Dual",      era: "streaming", launchYear: 2017, installBaseGain: 90, blurb: "Hybrid handheld/dock console — wildly popular." },
+  { id: "hl_orbit5", platform: "playstation", manufacturer: "Helios Interactive", name: "Helios Orbit V",   era: "streaming", launchYear: 2020, installBaseGain: 50, blurb: "SSD-first architecture and DualSense haptics." },
+  { id: "vt_three",  platform: "xbox",        manufacturer: "Vanta Systems",      name: "Vanta Three X",    era: "streaming", launchYear: 2020, installBaseGain: 30, blurb: "Streaming-tier console plus a cloud library." },
+  { id: "vl_air",    platform: "vr",          manufacturer: "Veil",               name: "Veil Air",         era: "streaming", launchYear: 2022, installBaseGain: 12, blurb: "Standalone VR — no PC required." },
+];
+
 // ---------- Engine catalog ----------
-// Licensable engines available to studios. Each entry is a TEMPLATE; licensing
-// creates a per-studio Engine instance with the same stats + license fee/royalty.
+// Licensable engines are FICTIONAL middleware vendors. Fees and royalties are
+// steep enough that licensing is a real strategic commitment.
 export interface EngineTemplate {
   id: string;
   name: string;
@@ -408,35 +463,63 @@ export interface EngineTemplate {
   licenseFee: number;
   royaltyPct: number;
   minEra: TechEra;
+  description?: string;
 }
 
 export const ENGINE_CATALOG: EngineTemplate[] = [
-  { id: "in_house_starter", name: "In-house Starter Engine", capability: 35, stability: 55, tooling: 45,
-    genreCompat: { puzzle: 0.05, platformer: 0.05 }, weeklyMaintenance: 0, licenseFee: 0, royaltyPct: 0, minEra: "16bit" },
-  { id: "boxworks_2d", name: "BoxWorks 2D", capability: 45, stability: 70, tooling: 65,
-    genreCompat: { puzzle: 0.15, platformer: 0.20, rpg: 0.05 }, weeklyMaintenance: 80, licenseFee: 8000, royaltyPct: 0.04, minEra: "16bit" },
-  { id: "voxel_pro", name: "VoxelPro Engine", capability: 60, stability: 50, tooling: 55,
-    genreCompat: { shooter: 0.15, racing: 0.10 }, weeklyMaintenance: 250, licenseFee: 35000, royaltyPct: 0.06, minEra: "early-3d" },
-  { id: "crystal_hd", name: "Crystal HD Engine", capability: 78, stability: 60, tooling: 65,
-    genreCompat: { rpg: 0.10, shooter: 0.10, action: 0.10 }, weeklyMaintenance: 600, licenseFee: 120000, royaltyPct: 0.07, minEra: "hd-online" },
-  { id: "swift_mobile", name: "SwiftMobile SDK", capability: 50, stability: 80, tooling: 80,
-    genreCompat: { puzzle: 0.20, sim: 0.10, "live-service": 0.10 }, weeklyMaintenance: 120, licenseFee: 20000, royaltyPct: 0.05, minEra: "mobile-rise" },
-  { id: "vanguard", name: "Vanguard AAA Engine", capability: 92, stability: 70, tooling: 78,
-    genreCompat: { shooter: 0.15, action: 0.12, "live-service": 0.10, rpg: 0.08 }, weeklyMaintenance: 1800, licenseFee: 450000, royaltyPct: 0.08, minEra: "live-service" },
-  { id: "neural_pipeline", name: "Neural Pipeline", capability: 85, stability: 75, tooling: 95,
-    genreCompat: { sim: 0.18, narrative: 0.15, rpg: 0.10 }, weeklyMaintenance: 900, licenseFee: 220000, royaltyPct: 0.06, minEra: "ai-tools" },
+  // arcade-home — almost nothing; you write your own
+  { id: "asmkit_z80", name: "AsmKit Z80",        capability: 22, stability: 60, tooling: 25,
+    genreCompat: { puzzle: 0.10, platformer: 0.05 }, weeklyMaintenance: 40, licenseFee: 4_000, royaltyPct: 0.02, minEra: "arcade-home",
+    description: "Bare-metal assembler toolchain. Cheap, brittle, and slow." },
+  // 8bit-console
+  { id: "spritebox_8", name: "SpriteBox 8",      capability: 38, stability: 70, tooling: 55,
+    genreCompat: { platformer: 0.20, action: 0.10, puzzle: 0.10 }, weeklyMaintenance: 150, licenseFee: 28_000, royaltyPct: 0.05, minEra: "8bit-console",
+    description: "Sprite-first tile engine popular with 8-bit cartridge studios." },
+  // 16bit
+  { id: "boxworks_2d", name: "BoxWorks 2D",      capability: 52, stability: 78, tooling: 70,
+    genreCompat: { puzzle: 0.15, platformer: 0.22, rpg: 0.08 }, weeklyMaintenance: 320, licenseFee: 90_000, royaltyPct: 0.06, minEra: "16bit",
+    description: "Mature 2D pipeline with scripting layer." },
+  { id: "modedge_7",   name: "ModeEdge Mk7",     capability: 60, stability: 65, tooling: 60,
+    genreCompat: { rpg: 0.12, racing: 0.10 }, weeklyMaintenance: 450, licenseFee: 160_000, royaltyPct: 0.07, minEra: "16bit",
+    description: "Late-16-bit graphics middleware. Pricey, but it does Mode 7." },
+  // early-3d
+  { id: "voxelpro_3d", name: "VoxelPro 3D",      capability: 68, stability: 55, tooling: 60,
+    genreCompat: { shooter: 0.18, racing: 0.12, action: 0.08 }, weeklyMaintenance: 900, licenseFee: 280_000, royaltyPct: 0.08, minEra: "early-3d",
+    description: "First-wave 3D engine — bleeding edge with bleeding bugs." },
+  { id: "atlas_world", name: "Atlas World Engine", capability: 74, stability: 70, tooling: 68,
+    genreCompat: { rpg: 0.15, sim: 0.10, strategy: 0.10 }, weeklyMaintenance: 1_400, licenseFee: 520_000, royaltyPct: 0.09, minEra: "early-3d",
+    description: "Open-world toolkit pioneered by Atlas Middleware GmbH." },
+  // hd-online
+  { id: "crystal_hd",  name: "Crystal HD",       capability: 82, stability: 65, tooling: 70,
+    genreCompat: { rpg: 0.12, shooter: 0.12, action: 0.10 }, weeklyMaintenance: 2_400, licenseFee: 850_000, royaltyPct: 0.09, minEra: "hd-online",
+    description: "HD-ready engine with full online middleware suite." },
+  // mobile-rise
+  { id: "swift_mobile", name: "SwiftMobile SDK", capability: 55, stability: 85, tooling: 88,
+    genreCompat: { puzzle: 0.22, sim: 0.10, "live-service": 0.12 }, weeklyMaintenance: 320, licenseFee: 60_000, royaltyPct: 0.07, minEra: "mobile-rise",
+    description: "Cross-store touchscreen SDK with monetization hooks." },
+  // live-service
+  { id: "vanguard",    name: "Vanguard AAA",     capability: 94, stability: 72, tooling: 80,
+    genreCompat: { shooter: 0.18, action: 0.14, "live-service": 0.12, rpg: 0.10 }, weeklyMaintenance: 6_500, licenseFee: 2_400_000, royaltyPct: 0.10, minEra: "live-service",
+    description: "Industry-standard AAA engine. Eye-watering royalty." },
+  // streaming
+  { id: "halo_stream", name: "Halo Streamline",  capability: 88, stability: 80, tooling: 85,
+    genreCompat: { "live-service": 0.15, shooter: 0.10, sim: 0.10 }, weeklyMaintenance: 3_800, licenseFee: 1_100_000, royaltyPct: 0.08, minEra: "streaming",
+    description: "Cloud-ready engine with first-class streaming pipeline." },
+  // ai-tools
+  { id: "neural_pipe", name: "Neural Pipeline",  capability: 90, stability: 78, tooling: 96,
+    genreCompat: { sim: 0.18, narrative: 0.18, rpg: 0.12 }, weeklyMaintenance: 4_500, licenseFee: 1_600_000, royaltyPct: 0.08, minEra: "ai-tools",
+    description: "Generative-asset pipeline. Doubles team output, single point of failure." },
 ];
 
-const ERA_ORDER_LIST = ["16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools"] as const;
 export function engineAvailableInEra(tpl: EngineTemplate, era: TechEra): boolean {
-  return ERA_ORDER_LIST.indexOf(era) >= ERA_ORDER_LIST.indexOf(tpl.minEra);
+  return ERA_ORDER_INDEX[era] >= ERA_ORDER_INDEX[tpl.minEra];
 }
 
 export function licensableEnginesForEra(era: TechEra): EngineTemplate[] {
   return ENGINE_CATALOG.filter(t => engineAvailableInEra(t, era));
 }
 
-// Proprietary engine build estimate per tier
+// Proprietary engine build estimate per tier — now genuinely expensive.
 export const PROPRIETARY_BUILD_TIERS: { id: string; label: string; cost: number; weeks: number; capability: number; stability: number; tooling: number }[] = [
   { id: "basic",    label: "Basic in-house",   cost: 80000,   weeks: 16, capability: 50, stability: 40, tooling: 50 },
   { id: "advanced", label: "Advanced in-house",cost: 350000,  weeks: 32, capability: 72, stability: 55, tooling: 65 },
