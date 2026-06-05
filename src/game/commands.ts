@@ -90,6 +90,8 @@ export function createNewGame(opts: NewGameOptions): GameState {
     pendingEvents: [],
     engines: [starterEngine],
     weeklyHistory: [],
+    worldEvents: [],
+    liveConsoles: [],
     gameOver: false,
   };
 
