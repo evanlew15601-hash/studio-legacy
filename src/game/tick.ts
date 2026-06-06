@@ -16,6 +16,7 @@ export function tick(s: GameState): GameState {
 
   energyRefreshSystem(s, ctx);
   techEraSystem(s, ctx);
+  industryMilestoneSystem(s, ctx);
   staffSystem(s, ctx);
   engineSystem(s, ctx);
   projectPipelineSystem(s, ctx);
