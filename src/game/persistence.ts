@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 8;
+export const CURRENT_SCHEMA = 9;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -11,12 +11,14 @@ export function migrate(state: any): GameState {
     state.schemaVersion = 7;
   }
   if (state.schemaVersion === 7) {
-    // v7 -> v8: fictional consoles + earlier eras. Platform IDs are stable so
-    // existing saves keep their selections, but the world simulation log + live
-    // console roster are new and start empty.
     state.worldEvents = [];
     state.liveConsoles = [];
     state.schemaVersion = 8;
+  }
+  if (state.schemaVersion === 8) {
+    state.charts = [];
+    state.awards = [];
+    state.schemaVersion = 9;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");

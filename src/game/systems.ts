@@ -1285,3 +1285,156 @@ export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
 
   if (s.worldEvents.length > 80) s.worldEvents.length = 80;
 }
+
+// ---------- 15. Charts + awards system ----------
+// Builds a weekly bestseller chart spanning the player and AI rivals so the
+// world feels alive. Rival sales are estimated deterministically from the same
+// economic levers the player sees (review, scope, era demand, weeks since
+// launch) so chart positions read as fair competition rather than scripting.
+import type { ChartEntry, IndustryAward, WeeklyChart } from "./types";
+
+function estimateRivalWeeklyUnits(s: GameState, p: Project): number {
+  if (p.reviewScore == null) return 0;
+  const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+  if (!ai) return 0;
+  const review = p.reviewScore / 100;
+  const demand = s.market.genreDemand[p.genre] ?? 1;
+  const scopeBase: Record<ScopeTier, number> = { small: 18000, medium: 90000, large: 380000, epic: 1_200_000 };
+  const tierMult = ai.tier === "aaa" ? 1.45 : ai.tier === "aa" ? 1.1 : ai.tier === "indie" ? 0.85 : 0.55;
+  const repFactor = 0.55 + ai.reputation / 110;
+  const peak = scopeBase[p.scope] * Math.pow(review, 1.5) * demand * tierMult * repFactor;
+  const t = p.weeksSinceLaunch;
+  const halfLife = 18 + review * 16;
+  const decay = Math.pow(0.5, t / halfLife);
+  const opening = t === 0 ? 1.4 : t <= 2 ? 1.15 : 1.0;
+  return Math.max(0, peak * decay * opening);
+}
+
+export function chartsSystem(s: GameState, ctx: SysCtx) {
+  const year = currentYear(s);
+  const entries: ChartEntry[] = [];
+
+  for (const p of s.projects) {
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (p.weeksSinceLaunch > 78) continue;
+
+    let weekly: number;
+    let studioName: string;
+    const isPlayer = p.ownerStudioId === s.player.id;
+    if (isPlayer) {
+      // Use last weekly report's progressDelta proxy: re-derive from expectedWeeklyUnits to
+      // stay consistent with salesSystem's expected curve (avoids RNG mismatch).
+      weekly = expectedWeeklyUnits(s, p);
+      studioName = s.player.name;
+    } else {
+      weekly = estimateRivalWeeklyUnits(s, p);
+      const noise = 0.85 + ctx.rng.next() * 0.3;
+      weekly = Math.round(weekly * noise);
+      p.unitsSold += weekly;
+      studioName = s.aiStudios.find(a => a.id === p.ownerStudioId)?.name ?? "Unknown Studio";
+    }
+    if (weekly < 50) continue;
+    entries.push({
+      projectId: p.id,
+      title: p.title,
+      studioName,
+      isPlayer,
+      genre: p.genre,
+      weeklyUnits: Math.round(weekly),
+      totalUnits: p.unitsSold,
+      reviewScore: p.reviewScore,
+    });
+  }
+
+  entries.sort((a, b) => b.weeklyUnits - a.weeklyUnits);
+  const top: WeeklyChart = { week: s.week, year, entries: entries.slice(0, 20) };
+  s.charts.push(top);
+  if (s.charts.length > 60) s.charts.splice(0, s.charts.length - 60);
+
+  // Notable: player breaks into top 3 for the first time on a given project.
+  const playerInTop3 = top.entries.slice(0, 3).find(e => e.isPlayer);
+  if (playerInTop3) {
+    const already = s.log.some(l => l.kind === "ship" && l.text.includes(`Top 3:`) && l.text.includes(playerInTop3.title));
+    if (!already && ctx.rng.chance(0.4)) {
+      log(s, "ship", `Top 3: ${playerInTop3.title} is #${top.entries.findIndex(e => e.isPlayer) + 1} on the weekly charts.`);
+    }
+  }
+}
+
+// Year-end industry awards. Picks GOTY (review-weighted), Commercial Hit
+// (units-weighted), and Breakout (best-debut studio) from games released in
+// the last 52 weeks. Player wins materially boost reputation + franchise fanbase.
+export function awardsSystem(s: GameState, _ctx: SysCtx) {
+  // Run in the final week of each in-game year.
+  if (s.week === 0 || s.week % 52 !== 0) return;
+  const year = currentYear(s) - 1;
+  const since = s.week - 52;
+
+  const eligible = s.projects.filter(p =>
+    p.reviewScore != null &&
+    p.startedWeek <= s.week &&
+    (p.stage === "launched" || p.stage === "postlaunch") &&
+    p.weeksSinceLaunch <= 52 &&
+    (s.week - (p.weeksSinceLaunch ?? 0)) >= since - 4,
+  );
+  if (eligible.length < 3) return;
+
+  const studioName = (p: Project) =>
+    p.ownerStudioId === s.player.id
+      ? s.player.name
+      : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.name ?? "Unknown Studio");
+
+  const goty = [...eligible].sort((a, b) => (b.reviewScore! - a.reviewScore!) || (b.unitsSold - a.unitsSold))[0];
+  const commercial = [...eligible].sort((a, b) => b.unitsSold - a.unitsSold)[0];
+  const breakout = [...eligible]
+    .filter(p => p.ownerStudioId !== goty.ownerStudioId)
+    .sort((a, b) => (b.reviewScore! + Math.log10(1 + b.unitsSold) * 8) - (a.reviewScore! + Math.log10(1 + a.unitsSold) * 8))[0];
+
+  const winners: Array<{ cat: IndustryAward["category"]; proj: Project | undefined }> = [
+    { cat: "goty", proj: goty },
+    { cat: "commercial", proj: commercial },
+    { cat: "breakout", proj: breakout },
+  ];
+
+  for (const w of winners) {
+    if (!w.proj) continue;
+    const isPlayer = w.proj.ownerStudioId === s.player.id;
+    const award: IndustryAward = {
+      id: uid("award"),
+      year,
+      week: s.week,
+      category: w.cat,
+      projectId: w.proj.id,
+      title: w.proj.title,
+      studioName: studioName(w.proj),
+      isPlayer,
+      reviewScore: w.proj.reviewScore,
+      units: w.proj.unitsSold,
+    };
+    s.awards.unshift(award);
+
+    const label = w.cat === "goty" ? "Game of the Year" : w.cat === "commercial" ? "Commercial Hit of the Year" : "Breakout of the Year";
+    s.worldEvents.unshift({
+      id: uid("we"),
+      week: s.week,
+      year,
+      kind: "industry",
+      era: s.market.era,
+      title: `${year} ${label}: ${w.proj.title}`,
+      body: `${studioName(w.proj)}'s ${w.proj.title} (${w.proj.reviewScore}/100, ${w.proj.unitsSold.toLocaleString()} units) takes home ${label}.`,
+    });
+    log(s, isPlayer ? "ship" : "rival", `${year} ${label}: ${w.proj.title} (${studioName(w.proj)}).`);
+
+    if (isPlayer) {
+      const repGain = w.cat === "goty" ? 6 : w.cat === "commercial" ? 4 : 3;
+      s.player.reputation = clamp(s.player.reputation + repGain, 0, 100);
+      if (w.proj.franchiseId) {
+        const fr = s.franchises.find(f => f.id === w.proj!.franchiseId);
+        if (fr) fr.fanbase = clamp(fr.fanbase + (w.cat === "goty" ? 12 : 6), 0, 100);
+      }
+    }
+  }
+
+  if (s.awards.length > 120) s.awards.length = 120;
+  if (s.worldEvents.length > 80) s.worldEvents.length = 80;
+}

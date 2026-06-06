@@ -346,11 +346,41 @@ export interface GameEvent {
   resolved: boolean;
 }
 
+export interface ChartEntry {
+  projectId: string;
+  title: string;
+  studioName: string;
+  isPlayer: boolean;
+  genre: Genre;
+  weeklyUnits: number;
+  totalUnits: number;
+  reviewScore: number | null;
+}
+
+export interface WeeklyChart {
+  week: number;
+  year: number;
+  entries: ChartEntry[];
+}
+
+export interface IndustryAward {
+  id: string;
+  year: number;
+  week: number;
+  category: "goty" | "commercial" | "breakout";
+  projectId: string;
+  title: string;
+  studioName: string;
+  isPlayer: boolean;
+  reviewScore: number | null;
+  units: number;
+}
+
 export interface GameState {
   schemaVersion: number;
   seed: string;
-  rngState: number;            // counter for deterministic RNG
-  week: number;                // 0..N from start
+  rngState: number;
+  week: number;
   startYear: number;
   player: PlayerStudio;
   staff: Staff[];
@@ -363,12 +393,15 @@ export interface GameState {
   market: MarketState;
   log: LogEntry[];
   pendingEvents: GameEvent[];
-  engines: Engine[];               // player-owned engines (proprietary built + licensed instances)
-  weeklyHistory: WeeklyHistoryEntry[]; // append-only weekly snapshots for charts
-  worldEvents: WorldEvent[];       // background industry simulation log (most-recent-first)
-  liveConsoles: string[];          // currently-on-sale fictional console IDs
+  engines: Engine[];
+  weeklyHistory: WeeklyHistoryEntry[];
+  worldEvents: WorldEvent[];
+  liveConsoles: string[];
+  charts: WeeklyChart[];
+  awards: IndustryAward[];
   gameOver: false | { reason: string; week: number };
 }
+
 
 export interface WeeklyHistoryEntry {
   week: number;
