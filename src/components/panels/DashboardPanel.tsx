@@ -92,6 +92,32 @@ export function DashboardPanel() {
       </Card>
 
       <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="flex items-baseline justify-between mb-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Top of the charts</div>
+          <Link to="/market" className="text-[10px] text-muted-foreground hover:text-foreground underline">All charts →</Link>
+        </div>
+        {(() => {
+          const chart = state.charts[state.charts.length - 1];
+          if (!chart || chart.entries.length === 0) {
+            return <p className="text-sm text-muted-foreground">No games on sale yet.</p>;
+          }
+          return (
+            <ol className="text-sm space-y-1">
+              {chart.entries.slice(0, 5).map((e, i) => (
+                <li key={e.projectId} className={`flex items-baseline gap-2 min-w-0 ${e.isPlayer ? "text-foreground" : ""}`}>
+                  <span className="font-mono text-xs text-muted-foreground shrink-0 w-5 text-right">{i + 1}.</span>
+                  <span className={`truncate ${e.isPlayer ? "font-semibold" : "font-medium"}`}>{e.title}</span>
+                  {e.isPlayer && <Badge variant="secondary" className="text-[9px] shrink-0">you</Badge>}
+                  <span className="ml-auto text-xs text-muted-foreground font-mono shrink-0">{e.weeklyUnits.toLocaleString()}</span>
+                </li>
+              ))}
+            </ol>
+          );
+        })()}
+      </Card>
+
+
+      <Card className="p-4 md:col-span-2 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">World events</div>
         {state.worldEvents.length === 0 ? (
           <p className="text-sm text-muted-foreground">The industry is quiet.</p>

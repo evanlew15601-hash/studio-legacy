@@ -50,6 +50,73 @@ export function MarketPanel() {
         </Table>
       </Card>
 
+      <Card className="p-0 xl:col-span-2 min-w-0 overflow-x-auto">
+        <div className="p-3 border-b border-border flex items-baseline justify-between">
+          <h3 className="font-semibold text-sm">Weekly bestsellers — top 15</h3>
+          <span className="text-xs text-muted-foreground">
+            {state.charts.length ? `W${state.charts[state.charts.length - 1].week}` : "—"}
+          </span>
+        </div>
+        {(() => {
+          const chart = state.charts[state.charts.length - 1];
+          if (!chart || chart.entries.length === 0) {
+            return <p className="p-4 text-sm text-muted-foreground">No games on sale yet.</p>;
+          }
+          return (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">#</TableHead>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Studio</TableHead>
+                  <TableHead>Genre</TableHead>
+                  <TableHead className="text-right">Review</TableHead>
+                  <TableHead className="text-right">Weekly units</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {chart.entries.slice(0, 15).map((e, i) => (
+                  <TableRow key={e.projectId} className={e.isPlayer ? "bg-primary/5" : ""}>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{i + 1}</TableCell>
+                    <TableCell className={e.isPlayer ? "font-semibold" : "font-medium"}>
+                      {e.title}{e.isPlayer && <Badge variant="secondary" className="ml-2 text-[10px]">you</Badge>}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{e.studioName}</TableCell>
+                    <TableCell><Badge variant="outline" className="text-[10px]">{e.genre}</Badge></TableCell>
+                    <TableCell className="text-right font-mono text-xs">{e.reviewScore ?? "—"}</TableCell>
+                    <TableCell className="text-right font-mono text-xs">{e.weeklyUnits.toLocaleString()}</TableCell>
+                    <TableCell className="text-right font-mono text-xs text-muted-foreground">{e.totalUnits.toLocaleString()}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          );
+        })()}
+      </Card>
+
+      <Card className="p-4 xl:col-span-2 min-w-0">
+        <h3 className="font-semibold mb-2 text-sm">Industry awards</h3>
+        {state.awards.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Year-end awards are handed out every 52 weeks.</p>
+        ) : (
+          <ul className="text-sm space-y-1.5 max-h-64 overflow-auto">
+            {state.awards.slice(0, 12).map((a) => {
+              const label = a.category === "goty" ? "GOTY" : a.category === "commercial" ? "Commercial" : "Breakout";
+              return (
+                <li key={a.id} className={`flex items-baseline gap-2 min-w-0 ${a.isPlayer ? "text-foreground" : ""}`}>
+                  <span className="text-muted-foreground font-mono text-xs shrink-0 w-12">{a.year}</span>
+                  <Badge variant="outline" className="text-[10px] shrink-0">{label}</Badge>
+                  <span className={`truncate ${a.isPlayer ? "font-semibold" : "font-medium"}`}>{a.title}</span>
+                  {a.isPlayer && <Badge variant="secondary" className="text-[9px] shrink-0">you</Badge>}
+                  <span className="ml-auto text-xs text-muted-foreground shrink-0">{a.studioName}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
       <Card className="p-4 xl:col-span-2 min-w-0">
         <h3 className="font-semibold mb-2 text-sm">Recent rival releases</h3>
         {recentRivalGames.length ? (
@@ -66,6 +133,7 @@ export function MarketPanel() {
           </ul>
         ) : <p className="text-sm text-muted-foreground">No rival releases yet.</p>}
       </Card>
+
     </div>
   );
 }
