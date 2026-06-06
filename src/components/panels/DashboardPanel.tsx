@@ -71,6 +71,45 @@ export function DashboardPanel() {
         ) : <p className="text-sm text-muted-foreground">Ship a few games to build identity.</p>}
       </Card>
 
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Industry pulse · {state.market.era}</div>
+        {state.liveConsoles.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No hardware on sale yet.</p>
+        ) : (
+          <ul className="text-sm space-y-1">
+            {state.liveConsoles.slice(-6).map((cid) => {
+              const c = CONSOLE_TIMELINE.find((x) => x.id === cid);
+              if (!c) return null;
+              return (
+                <li key={cid} className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-medium truncate">{c.name}</span>
+                  <span className="text-xs text-muted-foreground truncate">{c.manufacturer} · {c.platform} · {c.launchYear}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">World events</div>
+        {state.worldEvents.length === 0 ? (
+          <p className="text-sm text-muted-foreground">The industry is quiet.</p>
+        ) : (
+          <ul className="text-sm space-y-1.5 max-h-56 overflow-auto">
+            {state.worldEvents.slice(0, 8).map((w) => (
+              <li key={w.id} className="min-w-0">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-muted-foreground font-mono text-xs shrink-0">{w.year}</span>
+                  <span className="font-medium truncate">{w.title}</span>
+                </div>
+                <div className="text-xs text-muted-foreground break-words">{w.body}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
 
       {offers.length > 0 && (
         <Card className="p-4 md:col-span-4 min-w-0">
