@@ -9,7 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { downloadSave } from "@/game/persistence";
 import {
   LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet,
-  ScrollText, Cpu, Library, Menu, Settings as SettingsIcon,
+  ScrollText, Cpu, Library, Menu, Settings as SettingsIcon, Newspaper,
 } from "lucide-react";
 import { PanelBoundary } from "./PanelBoundary";
 import { TimeController } from "./TimeController";
@@ -22,6 +22,7 @@ const NAV = [
   { to: "/staff", label: "Staff", icon: Users, short: "Staff" },
   { to: "/engines", label: "Engines", icon: Cpu, short: "Tech" },
   { to: "/market", label: "Market", icon: TrendingUp, short: "Market" },
+  { to: "/press", label: "Press", icon: Newspaper, short: "Press" },
   { to: "/finance", label: "Finance", icon: Wallet, short: "$" },
   { to: "/log", label: "History", icon: ScrollText, short: "Log" },
 ] as const;

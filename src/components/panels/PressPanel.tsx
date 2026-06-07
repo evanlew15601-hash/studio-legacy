@@ -1,0 +1,227 @@
+import { useMemo } from "react";
+import { useGame } from "@/game/store";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { CONSOLE_TIMELINE } from "@/game/data";
+import type { GameState } from "@/game/types";
+
+export type PressKind = "industry" | "review" | "award" | "chart" | "release" | "hardware" | "studio";
+
+export interface PressItem {
+  id: string;
+  week: number;
+  year: number;
+  kind: PressKind;
+  outlet: string;
+  headline: string;
+  body: string;
+  isPlayer?: boolean;
+}
+
+const OUTLETS_BY_KIND: Record<PressKind, string[]> = {
+  industry: ["Trade Wire", "Industry Daily", "Market Watch"],
+  review:   ["The Critic", "PlayPress", "Pixel Review"],
+  award:    ["Awards Desk", "Industry Daily"],
+  chart:    ["Sales Tracker", "Market Watch"],
+  release:  ["Release Radar", "PlayPress"],
+  hardware: ["Hardware Beat", "Tech Wire"],
+  studio:   ["Studio Pulse", "Trade Wire"],
+};
+
+function pickOutlet(kind: PressKind, salt: number) {
+  const opts = OUTLETS_BY_KIND[kind];
+  return opts[Math.abs(salt) % opts.length];
+}
+
+function yearOf(state: GameState, week: number) {
+  return state.startYear + Math.floor(week / 52);
+}
+
+/** Pure derivation — no state mutation. Aggregates the last ~24 weeks of news. */
+export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem[] {
+  const items: PressItem[] = [];
+  const since = state.week - lookbackWeeks;
+  const playerId = state.player.id;
+  const studioName = (id: string) =>
+    id === playerId ? state.player.name : state.aiStudios.find((a) => a.id === id)?.name ?? "Unknown Studio";
+
+  // 1) World events (era shifts, console launches, crashes)
+  for (const w of state.worldEvents) {
+    if (w.week < since) continue;
+    const kind: PressKind = w.kind === "console-launch" || w.kind === "console-discontinue" ? "hardware" : "industry";
+    items.push({
+      id: `we-${w.id}`,
+      week: w.week,
+      year: w.year,
+      kind,
+      outlet: pickOutlet(kind, w.week),
+      headline: w.title,
+      body: w.body,
+    });
+  }
+
+  // 2) Awards
+  for (const a of state.awards) {
+    if (a.week < since) continue;
+    const label = a.category === "goty" ? "Game of the Year" : a.category === "commercial" ? "Commercial Hit" : "Breakout of the Year";
+    items.push({
+      id: `aw-${a.id}`,
+      week: a.week,
+      year: a.year,
+      kind: "award",
+      outlet: pickOutlet("award", a.week + 1),
+      headline: `${a.title} wins ${label}`,
+      body: `${a.studioName} takes home the ${label} award${a.reviewScore ? ` (review ${a.reviewScore})` : ""}${a.units ? ` on ${a.units.toLocaleString()} units` : ""}.`,
+      isPlayer: a.isPlayer,
+    });
+  }
+
+  // 3) Recent launches (player + rivals) with reviews
+  for (const p of state.projects) {
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (p.reviewScore == null) continue;
+    const launchWeek = state.week - p.weeksSinceLaunch;
+    if (launchWeek < since) continue;
+    const isPlayer = p.ownerStudioId === playerId;
+    const verdict =
+      p.reviewScore >= 90 ? "Masterpiece" :
+      p.reviewScore >= 80 ? "Highly recommended" :
+      p.reviewScore >= 70 ? "A solid release" :
+      p.reviewScore >= 60 ? "Decent, with caveats" :
+      p.reviewScore >= 45 ? "Disappointing" :
+      "A misfire";
+    items.push({
+      id: `rv-${p.id}`,
+      week: launchWeek,
+      year: yearOf(state, launchWeek),
+      kind: "review",
+      outlet: pickOutlet("review", launchWeek + p.id.length),
+      headline: `${verdict}: ${p.title} — ${p.reviewScore}/100`,
+      body: `${studioName(p.ownerStudioId)} ships ${p.title} (${p.genre}, ${p.scope}). Critics: ${p.reviewScore}/100.`,
+      isPlayer,
+    });
+  }
+
+  // 4) Chart leader callouts (most recent 4 weekly charts)
+  const lastCharts = state.charts.slice(-4);
+  for (const c of lastCharts) {
+    const top = c.entries[0];
+    if (!top) continue;
+    items.push({
+      id: `ch-${c.week}`,
+      week: c.week,
+      year: c.year,
+      kind: "chart",
+      outlet: pickOutlet("chart", c.week),
+      headline: `${top.title} tops the weekly sales chart`,
+      body: `${top.studioName} leads with ${top.weeklyUnits.toLocaleString()} units this week (${top.totalUnits.toLocaleString()} lifetime).`,
+      isPlayer: top.isPlayer,
+    });
+  }
+
+  // 5) Recent log highlights about rivals & studios
+  for (const l of state.log) {
+    if (l.week < since) continue;
+    if (l.kind !== "rival" && l.kind !== "bankrupt") continue;
+    items.push({
+      id: `lg-${l.week}-${l.text.slice(0, 12)}`,
+      week: l.week,
+      year: yearOf(state, l.week),
+      kind: "studio",
+      outlet: pickOutlet("studio", l.week),
+      headline: l.kind === "bankrupt" ? "Studio shuts its doors" : "Studio update",
+      body: l.text,
+    });
+  }
+
+  // Dedupe by id, sort newest first
+  const seen = new Set<string>();
+  return items
+    .filter((it) => (seen.has(it.id) ? false : (seen.add(it.id), true)))
+    .sort((a, b) => b.week - a.week || a.kind.localeCompare(b.kind));
+}
+
+const KIND_LABEL: Record<PressKind, string> = {
+  industry: "Industry", review: "Review", award: "Awards",
+  chart: "Charts", release: "Release", hardware: "Hardware", studio: "Studios",
+};
+
+export function PressPanel() {
+  const state = useGame((s) => s.state)!;
+  const items = useMemo(() => deriveHeadlines(state, 52), [state]);
+
+  const grouped = items.reduce<Record<number, PressItem[]>>((acc, it) => {
+    (acc[it.year] ??= []).push(it);
+    return acc;
+  }, {});
+  const years = Object.keys(grouped).map(Number).sort((a, b) => b - a);
+
+  const liveHw = state.liveConsoles
+    .map((id) => CONSOLE_TIMELINE.find((c) => c.id === id))
+    .filter((c): c is NonNullable<typeof c> => !!c);
+
+  return (
+    <div className="grid gap-3 grid-cols-1 xl:grid-cols-3 min-w-0">
+      <Card className="p-4 xl:col-span-2 min-w-0">
+        <div className="flex items-baseline justify-between mb-3">
+          <h3 className="font-semibold text-sm">Trade press · last 52 weeks</h3>
+          <span className="text-xs text-muted-foreground">{items.length} headlines</span>
+        </div>
+        {items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No news yet. Advance time to see the industry react.</p>
+        ) : (
+          <div className="space-y-5">
+            {years.map((y) => (
+              <section key={y}>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">{y}</div>
+                <ul className="space-y-2">
+                  {grouped[y].map((it) => (
+                    <li key={it.id} className={`border-l-2 pl-3 py-1 ${it.isPlayer ? "border-primary" : "border-border"}`}>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <Badge variant="outline" className="text-[9px] uppercase tracking-wider">{KIND_LABEL[it.kind]}</Badge>
+                        <span className="text-xs text-muted-foreground">{it.outlet}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono ml-auto">w{it.week}</span>
+                      </div>
+                      <div className={`text-sm mt-0.5 ${it.isPlayer ? "font-semibold" : "font-medium"}`}>{it.headline}</div>
+                      <div className="text-xs text-muted-foreground break-words">{it.body}</div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <div className="space-y-3 min-w-0">
+        <Card className="p-4 min-w-0">
+          <h3 className="font-semibold text-sm mb-2">Current era</h3>
+          <div className="text-2xl font-semibold capitalize">{state.market.era.replace("-", " ")}</div>
+          <div className="text-xs text-muted-foreground mt-1">Year {yearOf(state, state.week)} · Week {state.week}</div>
+        </Card>
+
+        <Card className="p-4 min-w-0">
+          <h3 className="font-semibold text-sm mb-2">Hardware on shelves</h3>
+          {liveHw.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No platforms in market yet.</p>
+          ) : (
+            <ul className="text-sm space-y-1.5">
+              {liveHw.slice(-8).map((c) => (
+                <li key={c.id} className="min-w-0">
+                  <div className="font-medium truncate">{c.name}</div>
+                  <div className="text-xs text-muted-foreground truncate">{c.manufacturer} · {c.platform} · {c.launchYear}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="p-4 min-w-0">
+          <h3 className="font-semibold text-sm mb-2">Studios in business</h3>
+          <div className="text-2xl font-semibold">{state.aiStudios.filter((a) => a.alive).length + 1}</div>
+          <div className="text-xs text-muted-foreground mt-1">Including {state.player.name}</div>
+        </Card>
+      </div>
+    </div>
+  );
+}
