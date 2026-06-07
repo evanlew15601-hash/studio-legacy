@@ -140,20 +140,46 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
     });
   }
 
-  // 5) Recent log highlights about rivals & studios
-  for (const l of state.log) {
+  // 5) Log highlights — covers per-tick events the systems above don't model directly
+  //    (player ships, hires, era transitions, generic events, rival news, bankruptcies).
+  const LOG_KIND_MAP: Partial<Record<typeof state.log[number]["kind"], { kind: PressKind; headline: string }>> = {
+    rival:     { kind: "studio",   headline: "Rival studio update" },
+    bankrupt:  { kind: "studio",   headline: "Studio shuts its doors" },
+    ship:      { kind: "release",  headline: "New release ships" },
+    era:       { kind: "industry", headline: "The industry enters a new era" },
+    event:     { kind: "industry", headline: "Industry happening" },
+    publisher: { kind: "studio",   headline: "Publisher activity" },
+  };
+  for (let i = 0; i < state.log.length; i++) {
+    const l = state.log[i];
     if (l.week < since) continue;
-    if (l.kind !== "rival" && l.kind !== "bankrupt") continue;
+    const map = LOG_KIND_MAP[l.kind];
+    if (!map) continue;
     items.push({
-      id: `lg-${l.week}-${l.text.slice(0, 12)}`,
+      id: `lg-${l.week}-${l.kind}-${i}`,
       week: l.week,
       year: yearOf(state, l.week),
-      kind: "studio",
-      outlet: pickOutlet("studio", l.week),
-      headline: l.kind === "bankrupt" ? "Studio shuts its doors" : "Studio update",
+      kind: map.kind,
+      outlet: pickOutlet(map.kind, l.week + i),
+      headline: map.headline,
       body: l.text,
     });
   }
+
+  // 6) Fallback backdrop — guarantees the ticker has at least one *current* item
+  //    even on a brand-new studio with no events yet.
+  if (items.length <= 1) {
+    items.push({
+      id: `era-${state.market.era}-${state.week}`,
+      week: state.week,
+      year: yearOf(state, state.week),
+      kind: "industry",
+      outlet: pickOutlet("industry", state.week),
+      headline: `Industry watch: the ${state.market.era.replace("-", " ")} era`,
+      body: `The market is shaped by ${state.aiStudios.filter((a) => a.alive).length + 1} active studios. ${state.liveConsoles.length} platforms are on shelves.`,
+    });
+  }
+
 
   // Dedupe by id, sort newest first
   const seen = new Set<string>();
