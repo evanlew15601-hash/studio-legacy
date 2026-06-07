@@ -37,15 +37,35 @@ function yearOf(state: GameState, week: number) {
   return state.startYear + Math.floor(week / 52);
 }
 
-/** Pure derivation — no state mutation. Aggregates the last ~24 weeks of news. */
+/**
+ * Pure derivation — recomputes on every render so headlines appear in the same
+ * tick the underlying weekly/annual systems produce them. Pass lookbackWeeks=0
+ * to include the entire campaign history. Always emits at least one item so
+ * the ticker is never blank.
+ */
 export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem[] {
   const items: PressItem[] = [];
-  const since = state.week - lookbackWeeks;
+  const since = lookbackWeeks > 0 ? state.week - lookbackWeeks : -Infinity;
   const playerId = state.player.id;
   const studioName = (id: string) =>
     id === playerId ? state.player.name : state.aiStudios.find((a) => a.id === id)?.name ?? "Unknown Studio";
 
-  // 1) World events (era shifts, console launches, crashes)
+  // 0) Studio founding — always present, anchors empty feeds on week 1.
+  {
+    const fw = state.player.founded;
+    items.push({
+      id: `fd-${playerId}`,
+      week: fw,
+      year: yearOf(state, fw),
+      kind: "studio",
+      outlet: pickOutlet("studio", fw),
+      headline: `${state.player.name} opens its doors`,
+      body: `A new ${state.player.tier} studio (origin: ${state.player.origin}) joins the industry.`,
+      isPlayer: true,
+    });
+  }
+
+  // 1) World events (era shifts, console launches, crashes) — fire weekly via industryMilestoneSystem.
   for (const w of state.worldEvents) {
     if (w.week < since) continue;
     const kind: PressKind = w.kind === "console-launch" || w.kind === "console-discontinue" ? "hardware" : "industry";
@@ -59,6 +79,7 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
       body: w.body,
     });
   }
+
 
   // 2) Awards
   for (const a of state.awards) {
