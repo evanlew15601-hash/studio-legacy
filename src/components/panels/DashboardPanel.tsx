@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "@tanstack/react-router";
 import { GoalsWidget } from "./GoalsWidget";
+import { deriveHeadlines } from "./PressPanel";
 import { CONSOLE_TIMELINE } from "@/game/data";
 
 
