@@ -27,13 +27,17 @@ function compact(n: number) {
 
 export function FinanceCharts() {
   const state = useGame((s) => s.state)!;
-  const data = state.weeklyHistory.slice(-156); // last 3 years
-
-  if (data.length < 2) {
+  let data = state.weeklyHistory.slice(-156); // last 3 years
+  // Recharts needs at least 2 points to draw a line; pad a synthetic origin if needed.
+  if (data.length === 1) {
+    const d = data[0];
+    data = [{ ...d, week: Math.max(0, d.week - 1), revenue: 0, expenses: 0, units: 0 }, d];
+  }
+  if (data.length === 0) {
     return (
       <Card className="p-4 md:col-span-2 xl:col-span-4">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Charts</div>
-        <p className="text-sm text-muted-foreground">Advance a few weeks to see trends.</p>
+        <p className="text-sm text-muted-foreground">Advance a week to see trends.</p>
       </Card>
     );
   }
