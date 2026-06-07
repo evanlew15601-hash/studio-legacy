@@ -106,7 +106,8 @@ export function FinanceCharts() {
 
 export function MarketCharts() {
   const state = useGame((s) => s.state)!;
-  const data = state.weeklyHistory.slice(-156);
+  let data = state.weeklyHistory.slice(-156);
+  if (data.length === 1) data = [{ ...data[0], week: Math.max(0, data[0].week - 1) }, data[0]];
 
   // Rival score histogram (last 30 launched rival games)
   const rivalScores = state.projects
