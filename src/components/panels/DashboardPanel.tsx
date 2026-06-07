@@ -118,23 +118,31 @@ export function DashboardPanel() {
 
 
       <Card className="p-4 md:col-span-2 min-w-0">
-        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">World events</div>
-        {state.worldEvents.length === 0 ? (
-          <p className="text-sm text-muted-foreground">The industry is quiet.</p>
-        ) : (
-          <ul className="text-sm space-y-1.5 max-h-56 overflow-auto">
-            {state.worldEvents.slice(0, 8).map((w) => (
-              <li key={w.id} className="min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-muted-foreground font-mono text-xs shrink-0">{w.year}</span>
-                  <span className="font-medium truncate">{w.title}</span>
-                </div>
-                <div className="text-xs text-muted-foreground break-words">{w.body}</div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="flex items-baseline justify-between mb-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Trade press</div>
+          <Link to="/press" className="text-[10px] text-muted-foreground hover:text-foreground underline">All headlines →</Link>
+        </div>
+        {(() => {
+          const items = deriveHeadlines(state, 24).slice(0, 6);
+          if (items.length === 0) {
+            return <p className="text-sm text-muted-foreground">The industry is quiet — advance time.</p>;
+          }
+          return (
+            <ul className="text-sm space-y-1.5 max-h-56 overflow-auto">
+              {items.map((it) => (
+                <li key={it.id} className={`min-w-0 border-l-2 pl-2 py-0.5 ${it.isPlayer ? "border-primary" : "border-border"}`}>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[9px] uppercase tracking-wider text-muted-foreground shrink-0">{it.outlet}</span>
+                    <span className="text-muted-foreground font-mono text-[10px] shrink-0 ml-auto">{it.year}</span>
+                  </div>
+                  <div className={`truncate ${it.isPlayer ? "font-semibold" : "font-medium"}`}>{it.headline}</div>
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
       </Card>
+
 
 
       {offers.length > 0 && (
