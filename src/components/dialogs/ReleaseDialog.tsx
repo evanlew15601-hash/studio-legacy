@@ -78,6 +78,19 @@ export function ReleaseDialog({ projectId }: { projectId: string }) {
   const totalMkt = (launched ? 0 : preLaunch) + weekly * weeks;
   const reach = platformReach(project);
 
+  // Release-window competition: other games (player or rival) launching within ±1w.
+  const targetWeek = launched ? state.week - project.weeksSinceLaunch : releaseWeek;
+  const competitors = state.projects.filter((o) => {
+    if (o.id === project.id) return false;
+    // Rival scheduled but not yet launched
+    if (o.scheduledReleaseWeek != null && (o.stage !== "launched" && o.stage !== "postlaunch")) {
+      return Math.abs(o.scheduledReleaseWeek - targetWeek) <= 1;
+    }
+    if (o.stage !== "launched" && o.stage !== "postlaunch") return false;
+    const otherLaunch = state.week - o.weeksSinceLaunch;
+    return Math.abs(otherLaunch - targetWeek) <= 1;
+  });
+
   function commit() {
     if (!launched) {
       scheduleRelease(project!.id, releaseWeek);
