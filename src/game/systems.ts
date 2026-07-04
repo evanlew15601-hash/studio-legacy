@@ -157,6 +157,7 @@ export function genProject(rng: RngCtx, week: number, opts: {
     numInSeries: 1,
     dlcs: [],
     fanbaseBoost: 0,
+    productionEvents: [],
   };
 }
 
