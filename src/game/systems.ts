@@ -879,7 +879,20 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   const decay = Math.pow(0.5, t / halfLife);
   // Mild "release week bump" for opening
   const opening = t === 0 ? 1.4 : t <= 2 ? 1.15 : 1.0;
-  return Math.max(0, peak * decay * opening * dlcTailMult);
+  // Release-window crowding: 2+ launches in a ±1w window split attention (opening only).
+  let crowding = 1;
+  if (t <= 1) {
+    const myLaunch = s.week - p.weeksSinceLaunch;
+    let competitors = 0;
+    for (const other of s.projects) {
+      if (other.id === p.id) continue;
+      if (other.stage !== "launched" && other.stage !== "postlaunch") continue;
+      const otherLaunch = s.week - other.weeksSinceLaunch;
+      if (Math.abs(otherLaunch - myLaunch) <= 1) competitors++;
+    }
+    if (competitors > 0) crowding = Math.max(0.55, 1 - competitors * 0.15);
+  }
+  return Math.max(0, peak * decay * opening * dlcTailMult * crowding);
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
