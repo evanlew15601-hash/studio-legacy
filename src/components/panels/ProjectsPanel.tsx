@@ -96,6 +96,24 @@ export function ProjectsPanel() {
               <Row k="Features" v={`${selected.plannedFeatures.filter((f) => f.researched && !selected.cutFeatureIds.includes(f.id)).length}/${selected.plannedFeatures.filter((f) => !selected.cutFeatureIds.includes(f.id)).length} ready`} />
             </div>
 
+            {selected.productionEvents.length > 0 && (
+              <div className="rounded border border-border p-2.5 space-y-1.5">
+                <div className="text-[10px] uppercase text-muted-foreground">Production diary</div>
+                {selected.productionEvents.slice(-4).reverse().map((ev) => (
+                  <div key={ev.id} className="text-xs">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className={`inline-block h-1.5 w-1.5 rounded-full shrink-0 ${
+                        ev.severity === "good" ? "bg-emerald-500" : ev.severity === "bad" ? "bg-destructive" : "bg-amber-500"
+                      }`} />
+                      <span className="font-medium truncate">{ev.title}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono ml-auto shrink-0">w{ev.week}</span>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground pl-3">{ev.body}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5 pt-1">
               {selected.stage !== "cancelled" && selected.stage !== "launched" && selected.stage !== "postlaunch" && (
                 <>

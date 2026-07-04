@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { CONSOLE_TIMELINE } from "@/game/data";
 import type { GameState } from "@/game/types";
 
-export type PressKind = "industry" | "review" | "award" | "chart" | "release" | "hardware" | "studio";
+export type PressKind = "industry" | "review" | "award" | "chart" | "release" | "hardware" | "studio" | "production";
 
 export interface PressItem {
   id: string;
@@ -26,6 +26,7 @@ const OUTLETS_BY_KIND: Record<PressKind, string[]> = {
   release:  ["Release Radar", "PlayPress"],
   hardware: ["Hardware Beat", "Tech Wire"],
   studio:   ["Studio Pulse", "Trade Wire"],
+  production: ["Dev Diary", "Studio Pulse"],
 };
 
 function pickOutlet(kind: PressKind, salt: number) {
@@ -123,6 +124,25 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
     });
   }
 
+  // 4a) Production diary events on player projects (good/bad only — skip 'mixed' noise)
+  for (const p of state.projects) {
+    if (p.ownerStudioId !== playerId) continue;
+    for (const ev of p.productionEvents) {
+      if (ev.week < since) continue;
+      if (ev.severity === "mixed") continue;
+      items.push({
+        id: `pev-${ev.id}`,
+        week: ev.week,
+        year: yearOf(state, ev.week),
+        kind: "production",
+        outlet: pickOutlet("production", ev.week + p.id.length),
+        headline: ev.title,
+        body: ev.body,
+        isPlayer: true,
+      });
+    }
+  }
+
   // 4) Chart leader callouts (most recent 4 weekly charts)
   const lastCharts = state.charts.slice(-4);
   for (const c of lastCharts) {
@@ -190,7 +210,7 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
 
 const KIND_LABEL: Record<PressKind, string> = {
   industry: "Industry", review: "Review", award: "Awards",
-  chart: "Charts", release: "Release", hardware: "Hardware", studio: "Studios",
+  chart: "Charts", release: "Release", hardware: "Hardware", studio: "Studios", production: "Dev Diary",
 };
 
 export function PressPanel() {

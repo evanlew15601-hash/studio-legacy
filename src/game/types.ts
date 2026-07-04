@@ -146,6 +146,33 @@ export interface Project {
   dlcs: DLC[];
   // Sales-tail multipliers applied each week (decay slowly)
   fanbaseBoost: number; // 0..1 residual carryover from franchise fanbase at launch
+  // Weekly production diary — random events during active development stages.
+  // Bounded (~last 20) to keep saves small. Derived nowhere else; mutated in-place.
+  productionEvents: ProductionEvent[];
+}
+
+export type ProductionEventKind =
+  | "breakthrough"       // quality bump
+  | "crunch-toll"        // burnout+, quality-
+  | "tech-hurdle"        // progress-, debt+
+  | "star-feature"       // extra feature auto-researched or hype
+  | "media-spotlight"    // preLaunchHype+
+  | "engine-glitch"      // bugs+
+  | "scope-creep"        // complexity++ soft (extra feature stub)
+  | "morale-boost"       // burnout--, quality+
+  | "publisher-visit"    // relationship / cash small
+  | "leak"               // hype++ but small quality loss
+  | "milestone-hit";     // stageProgress nudge
+
+export interface ProductionEvent {
+  id: string;
+  projectId: string;
+  week: number;
+  stage: ProjectStage;
+  kind: ProductionEventKind;
+  title: string;
+  body: string;
+  severity: "good" | "bad" | "mixed";
 }
 
 export type DLCKind = "patch" | "dlc" | "expansion";
