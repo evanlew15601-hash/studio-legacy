@@ -124,6 +124,25 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
     });
   }
 
+  // 4a) Production diary events on player projects (good/bad only — skip 'mixed' noise)
+  for (const p of state.projects) {
+    if (p.ownerStudioId !== playerId) continue;
+    for (const ev of p.productionEvents) {
+      if (ev.week < since) continue;
+      if (ev.severity === "mixed") continue;
+      items.push({
+        id: `pev-${ev.id}`,
+        week: ev.week,
+        year: yearOf(state, ev.week),
+        kind: "production",
+        outlet: pickOutlet("production", ev.week + p.id.length),
+        headline: ev.title,
+        body: ev.body,
+        isPlayer: true,
+      });
+    }
+  }
+
   // 4) Chart leader callouts (most recent 4 weekly charts)
   const lastCharts = state.charts.slice(-4);
   for (const c of lastCharts) {
