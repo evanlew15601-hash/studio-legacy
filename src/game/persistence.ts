@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 9;
+export const CURRENT_SCHEMA = 10;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -19,6 +19,12 @@ export function migrate(state: any): GameState {
     state.charts = [];
     state.awards = [];
     state.schemaVersion = 9;
+  }
+  if (state.schemaVersion === 9) {
+    for (const p of state.projects ?? []) {
+      if (!Array.isArray(p.productionEvents)) p.productionEvents = [];
+    }
+    state.schemaVersion = 10;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
