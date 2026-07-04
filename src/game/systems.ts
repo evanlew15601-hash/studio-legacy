@@ -1439,3 +1439,172 @@ export function awardsSystem(s: GameState, _ctx: SysCtx) {
   if (s.awards.length > 120) s.awards.length = 120;
   if (s.worldEvents.length > 80) s.worldEvents.length = 80;
 }
+
+// ---------- 13. Production events (weekly per-project dev diary) ----------
+// Runs on player projects during active dev stages. Rolls an event with ~18% base chance,
+// biased by team size, stage, and stress signals (rushing, tech debt, burnout).
+// Each event applies a small effect and is stored on the project so UI + press can surface it.
+
+import type { ProductionEvent, ProductionEventKind } from "./types";
+
+const ACTIVE_DEV_STAGES: ProjectStage[] = ["prototype", "preprod", "production", "alpha", "beta", "polish", "cert"];
+
+type EventTemplate = {
+  kind: ProductionEventKind;
+  title: (p: Project) => string;
+  body: (p: Project) => string;
+  severity: "good" | "bad" | "mixed";
+  weight: (p: Project, ctx: { rushing: number; avgBurnout: number; team: number }) => number;
+  apply: (s: GameState, p: Project, ctx: { rng: RngCtx }) => void;
+};
+
+const EVENT_TEMPLATES: EventTemplate[] = [
+  {
+    kind: "breakthrough",
+    severity: "good",
+    weight: (p, c) => 1 + (p.stage === "production" ? 0.6 : 0) + c.team * 0.05,
+    title: (p) => `Design breakthrough on ${p.title}`,
+    body: (p) => `The ${p.genre} team cracked a core problem that had been slowing ${p.title}.`,
+    apply: (_s, p) => { p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + 6, 0, 100); p.stageProgress = clamp(p.stageProgress + 0.04, 0, 1); },
+  },
+  {
+    kind: "crunch-toll",
+    severity: "bad",
+    weight: (_p, c) => 0.6 + c.rushing * 2.5 + Math.max(0, c.avgBurnout - 40) / 30,
+    title: (p) => `Crunch takes a toll on ${p.title}`,
+    body: (p) => `Late nights on ${p.title} — morale is sinking and small mistakes are creeping in.`,
+    apply: (s, p) => {
+      for (const st of s.staff) if (st.assignedProjectId === p.id) st.burnout = clamp(st.burnout + 6, 0, 100);
+      p.bugSeverity.minor += 3;
+      p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
+    },
+  },
+  {
+    kind: "tech-hurdle",
+    severity: "bad",
+    weight: (p) => 0.8 + p.technicalDebt / 60 + (p.stage === "alpha" || p.stage === "beta" ? 0.5 : 0),
+    title: (p) => `Technical hurdle slows ${p.title}`,
+    body: (p) => `An engine or pipeline issue is eating dev time. Progress this week is soft.`,
+    apply: (_s, p) => { p.stageProgress = Math.max(0, p.stageProgress - 0.05); p.technicalDebt = clamp(p.technicalDebt + 4, 0, 100); },
+  },
+  {
+    kind: "star-feature",
+    severity: "good",
+    weight: (p) => (p.stage === "production" || p.stage === "polish" ? 1.2 : 0.4),
+    title: (p) => `A standout moment lands in ${p.title}`,
+    body: (p) => `An unplanned bit of polish is making testers talk. Word is already leaking.`,
+    apply: (_s, p) => { p.preLaunchHype = clamp(p.preLaunchHype + 6, 0, 100); p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + 3, 0, 100); },
+  },
+  {
+    kind: "media-spotlight",
+    severity: "good",
+    weight: (p) => (p.marketingSpend > 0 ? 1.5 : 0.6) + (p.stage === "beta" || p.stage === "polish" ? 0.8 : 0),
+    title: (p) => `Trade press spotlights ${p.title}`,
+    body: (p) => `A feature piece drops. Anticipation ticks up.`,
+    apply: (s, p) => { p.preLaunchHype = clamp(p.preLaunchHype + 10, 0, 100); s.player.reputation = clamp(s.player.reputation + 1, 0, 100); },
+  },
+  {
+    kind: "engine-glitch",
+    severity: "bad",
+    weight: (p, _c) => {
+      const eng = p.engineId ? undefined : null;
+      return 0.6 + (eng === null ? 0.4 : 0);
+    },
+    title: (p) => `Engine glitch surfaces in ${p.title}`,
+    body: (p) => `A regression sprays a batch of bugs across recent builds. QA is on it.`,
+    apply: (_s, p) => {
+      p.bugSeverity.minor += 4;
+      p.bugSeverity.major += 1;
+      p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
+    },
+  },
+  {
+    kind: "morale-boost",
+    severity: "good",
+    weight: (_p, c) => 0.6 + Math.max(0, 60 - c.avgBurnout) / 40,
+    title: (p) => `The team rallies around ${p.title}`,
+    body: (_p) => `Small win, big morale lift. Everyone came in fresh this week.`,
+    apply: (s, p) => {
+      for (const st of s.staff) if (st.assignedProjectId === p.id) st.burnout = Math.max(0, st.burnout - 5);
+      p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + 2, 0, 100);
+    },
+  },
+  {
+    kind: "scope-creep",
+    severity: "mixed",
+    weight: (p) => (p.stage === "production" ? 1.4 : 0.3) + (p.scope === "large" || p.scope === "epic" ? 0.6 : 0),
+    title: (p) => `Scope creep on ${p.title}`,
+    body: (p) => `A "quick idea" turned into a whole system. It'll add polish, but it costs time.`,
+    apply: (_s, p) => { p.stageProgress = Math.max(0, p.stageProgress - 0.03); p.stageQuality[p.stage] = clamp(p.stageQuality[p.stage] + 2, 0, 100); },
+  },
+  {
+    kind: "leak",
+    severity: "mixed",
+    weight: (p) => (p.stage === "beta" || p.stage === "polish" || p.stage === "cert" ? 1.0 : 0.15),
+    title: (p) => `Screenshots of ${p.title} leak online`,
+    body: (_p) => `The community is buzzing — some love it, some are underwhelmed by the early look.`,
+    apply: (_s, p) => { p.preLaunchHype = clamp(p.preLaunchHype + 5, 0, 100); },
+  },
+  {
+    kind: "milestone-hit",
+    severity: "good",
+    weight: (_p) => 0.6,
+    title: (p) => `${p.title} hits an internal milestone`,
+    body: (_p) => `Producers report the sprint landed on target. Confidence up.`,
+    apply: (_s, p) => { p.stageProgress = clamp(p.stageProgress + 0.06, 0, 1); },
+  },
+  {
+    kind: "publisher-visit",
+    severity: "mixed",
+    weight: (p) => (p.publisherId ? 1.2 : 0.2),
+    title: (p) => `Publisher check-in on ${p.title}`,
+    body: (_p) => `Executives dropped by. Direction adjusted; the team is a little rattled.`,
+    apply: (s, p) => {
+      for (const st of s.staff) if (st.assignedProjectId === p.id) st.burnout = clamp(st.burnout + 2, 0, 100);
+      s.player.reputation = clamp(s.player.reputation + 0.5, 0, 100);
+    },
+  },
+];
+
+export function productionEventsSystem(s: GameState, ctx: SysCtx) {
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (!ACTIVE_DEV_STAGES.includes(p.stage)) continue;
+    const team = s.staff.filter(st => st.assignedProjectId === p.id);
+    if (team.length === 0) continue;
+
+    const expectedTeam = p.scope === "small" ? 3 : p.scope === "medium" ? 6 : p.scope === "large" ? 10 : 16;
+    const rushing = Math.max(0, (expectedTeam - team.length) / expectedTeam);
+    const avgBurnout = team.reduce((a, st) => a + st.burnout, 0) / team.length;
+
+    // Base 18% per week; stress adds up to +12%.
+    const chance = 0.18 + rushing * 0.08 + Math.max(0, avgBurnout - 50) / 400;
+    if (!ctx.rng.chance(chance)) continue;
+
+    const weightsCtx = { rushing, avgBurnout, team: team.length };
+    const weighted = EVENT_TEMPLATES.map(t => ({ t, w: Math.max(0.01, t.weight(p, weightsCtx)) }));
+    const total = weighted.reduce((a, x) => a + x.w, 0);
+    let roll = ctx.rng.next() * total;
+    let chosen = weighted[0].t;
+    for (const { t, w } of weighted) {
+      roll -= w;
+      if (roll <= 0) { chosen = t; break; }
+    }
+
+    const ev: ProductionEvent = {
+      id: uid("pev"),
+      projectId: p.id,
+      week: s.week,
+      stage: p.stage,
+      kind: chosen.kind,
+      title: chosen.title(p),
+      body: chosen.body(p),
+      severity: chosen.severity,
+    };
+    chosen.apply(s, p, ctx);
+    p.productionEvents.push(ev);
+    if (p.productionEvents.length > 20) p.productionEvents.splice(0, p.productionEvents.length - 20);
+    log(s, "info", ev.title);
+  }
+}
+
