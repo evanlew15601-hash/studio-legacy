@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { CONSOLE_TIMELINE } from "@/game/data";
 import type { GameState } from "@/game/types";
 
-export type PressKind = "industry" | "review" | "award" | "chart" | "release" | "hardware" | "studio";
+export type PressKind = "industry" | "review" | "award" | "chart" | "release" | "hardware" | "studio" | "production";
 
 export interface PressItem {
   id: string;
