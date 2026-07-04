@@ -1105,10 +1105,19 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
       const idx = PIPELINE.indexOf(proj.stage);
       const nxt = PIPELINE[idx + 1];
       if (nxt === "launched") {
-        proj.stage = "launched"; proj.stageProgress = 0;
-        log(s, "rival", `${ai.name} released ${proj.title} (${proj.genre}).`);
-        ai.activeProjectId = null;
-        ai.cash += 200000 * Math.random();
+        // Rivals announce a release window and hold at cert until it arrives.
+        if (proj.scheduledReleaseWeek == null) {
+          proj.scheduledReleaseWeek = s.week + ctx.rng.int(2, 6);
+          proj.stageProgress = 1;
+          log(s, "rival", `${ai.name} announces ${proj.title} (${proj.genre}) for w${proj.scheduledReleaseWeek}.`);
+        } else if (s.week < proj.scheduledReleaseWeek) {
+          proj.stageProgress = 1; // hold
+        } else {
+          proj.stage = "launched"; proj.stageProgress = 0;
+          log(s, "rival", `${ai.name} released ${proj.title} (${proj.genre}).`);
+          ai.activeProjectId = null;
+          ai.cash += 200000 * ctx.rng.next();
+        }
       } else if (nxt) {
         proj.stage = nxt; proj.stageProgress = 0;
       }
