@@ -145,6 +145,27 @@ export function ReleaseDialog({ projectId }: { projectId: string }) {
             <input type="range" min={4} max={52} value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} className="w-full" />
           </div>
 
+          {!launched && competitors.length > 0 && (
+            <div className="rounded border border-amber-500/50 bg-amber-500/10 p-2.5 text-xs">
+              <div className="font-medium text-amber-400 mb-1">
+                Crowded release window ({competitors.length} other {competitors.length === 1 ? "release" : "releases"} in ±1w)
+              </div>
+              <ul className="space-y-0.5 text-muted-foreground">
+                {competitors.slice(0, 4).map((c) => {
+                  const cWeek = c.scheduledReleaseWeek != null && (c.stage !== "launched" && c.stage !== "postlaunch")
+                    ? c.scheduledReleaseWeek
+                    : state.week - c.weeksSinceLaunch;
+                  const studio = c.ownerStudioId === state.player.id
+                    ? state.player.name
+                    : state.aiStudios.find((a) => a.id === c.ownerStudioId)?.name ?? "Unknown";
+                  return <li key={c.id}>· <span className="text-foreground">{c.title}</span> — {studio} ({c.genre}, w{cWeek})</li>;
+                })}
+              </ul>
+              <div className="text-[11px] mt-1.5 text-muted-foreground">Opening week sales take a ~15% hit per competing release. Consider moving the window.</div>
+            </div>
+          )}
+
+
           <div className="rounded border border-border p-3 min-w-0">
             <div className="text-[11px] uppercase text-muted-foreground mb-2">Projected sales trajectory</div>
             <div className="flex items-end gap-px h-28">
