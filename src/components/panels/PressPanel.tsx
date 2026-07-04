@@ -191,7 +191,7 @@ export function deriveHeadlines(state: GameState, lookbackWeeks = 24): PressItem
 
 const KIND_LABEL: Record<PressKind, string> = {
   industry: "Industry", review: "Review", award: "Awards",
-  chart: "Charts", release: "Release", hardware: "Hardware", studio: "Studios",
+  chart: "Charts", release: "Release", hardware: "Hardware", studio: "Studios", production: "Dev Diary",
 };
 
 export function PressPanel() {
