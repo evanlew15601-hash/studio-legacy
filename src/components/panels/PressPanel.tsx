@@ -26,6 +26,7 @@ const OUTLETS_BY_KIND: Record<PressKind, string[]> = {
   release:  ["Release Radar", "PlayPress"],
   hardware: ["Hardware Beat", "Tech Wire"],
   studio:   ["Studio Pulse", "Trade Wire"],
+  production: ["Dev Diary", "Studio Pulse"],
 };
 
 function pickOutlet(kind: PressKind, salt: number) {
