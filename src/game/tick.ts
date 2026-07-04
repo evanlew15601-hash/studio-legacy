@@ -5,7 +5,7 @@ import {
   salesSystem, publisherOfferSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
   engineSystem, postLaunchPatchSystem, franchiseAndDlcSystem, industryMilestoneSystem,
-  chartsSystem, awardsSystem,
+  chartsSystem, awardsSystem, productionEventsSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
