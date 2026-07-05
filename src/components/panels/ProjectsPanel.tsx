@@ -8,7 +8,22 @@ import { NewProjectDialog } from "@/components/dialogs/NewProjectDialog";
 import { FeaturesDialog } from "@/components/dialogs/FeaturesDialog";
 import { PlatformDialog } from "@/components/dialogs/PlatformDialog";
 import { ReleaseDialog } from "@/components/dialogs/ReleaseDialog";
-import { getPlatformConfig } from "@/game/data";
+import { getPlatformConfig, STAGE_DISCIPLINE_WEIGHT } from "@/game/data";
+import type { Discipline, Project, Staff } from "@/game/types";
+
+const DISC_LABEL: Record<Discipline, string> = {
+  design: "Design", prog: "Prog", art: "Art", writing: "Writing", audio: "Audio",
+  prod: "Prod", qa: "QA", marketing: "Mkt", leadership: "Lead", hardware: "HW",
+};
+
+function topDiscipline(st: Staff): Discipline {
+  let best: Discipline = "design"; let val = -1;
+  for (const k of Object.keys(st.skills) as Discipline[]) {
+    if (st.skills[k] > val) { val = st.skills[k]; best = k; }
+  }
+  return best;
+}
+
 
 const STAGE_LABELS: Record<string, string> = {
   concept: "Concept", prototype: "Prototype", preprod: "Pre-prod", production: "Production",
