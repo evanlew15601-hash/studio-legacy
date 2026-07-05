@@ -113,6 +113,17 @@ export function ProjectsPanel() {
               <Row k="Features" v={`${selected.plannedFeatures.filter((f) => f.researched && !selected.cutFeatureIds.includes(f.id)).length}/${selected.plannedFeatures.filter((f) => !selected.cutFeatureIds.includes(f.id)).length} ready`} />
             </div>
 
+            <TeamCoverage
+              project={selected}
+              team={state.staff.filter((s) => s.assignedProjectId === selected.id)}
+              idle={state.staff.filter((s) => s.assignedProjectId == null)}
+              canAssign={selected.stage !== "cancelled" && selected.stage !== "launched" && selected.stage !== "postlaunch"}
+              onAssign={(sid) => assignStaff(sid, selected.id)}
+              onUnassign={(sid) => assignStaff(sid, null)}
+            />
+
+
+
             {selected.productionEvents.length > 0 && (
               <div className="rounded border border-border p-2.5 space-y-1.5">
                 <div className="text-[10px] uppercase text-muted-foreground">Production diary</div>
