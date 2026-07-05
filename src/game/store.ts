@@ -112,4 +112,8 @@ export const useGame = create<Store>((set, get) => ({
   renameProject: (pid, title) => set({ state: mutate(get().state, (s) => cmd.renameProject(s, pid, title)) }),
   startDLC: (pid, kind, name) => set({ state: mutate(get().state, (s) => cmd.startDLC(s, pid, kind, name)) }),
   cancelDLC: (pid, did) => set({ state: mutate(get().state, (s) => cmd.cancelDLC(s, pid, did)) }),
+  trainStaff: (sid) => set({ state: mutate(get().state, (s) => { cmd.trainStaff(s, sid); }) }),
+  sabbaticalStaff: (sid) => set({ state: mutate(get().state, (s) => { cmd.sabbaticalStaff(s, sid); }) }),
+  setStaffGoal: (sid, goal) => set({ state: mutate(get().state, (s) => cmd.setStaffGoal(s, sid, goal)) }),
+
 }));
