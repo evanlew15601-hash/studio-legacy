@@ -217,6 +217,47 @@ export function fireStaff(s: GameState, staffId: string) {
   s.log.unshift({ week: s.week, kind: "fire", text: `Let go: ${st.name}.` });
 }
 
+// ---------- Staff development ----------
+// Cost scales with current skill; per-skill point gets pricier as staff grow.
+export function trainStaffCost(st: Staff): number {
+  const base = st.role === "junior" ? 2000 : st.role === "mid" ? 3500 : st.role === "senior" ? 6000 : st.role === "lead" ? 9000 : 12000;
+  const skill = st.skills[st.goal];
+  return Math.round(base * (0.6 + skill / 80));
+}
+export function trainStaff(s: GameState, staffId: string): boolean {
+  const st = s.staff.find(x => x.id === staffId); if (!st) return false;
+  if (s.player.energy < 1) return false;
+  const cost = trainStaffCost(st);
+  if (s.player.cash < cost) return false;
+  s.player.cash -= cost;
+  s.player.energy -= 1;
+  const gain = Math.max(1, Math.round((1 + st.traits.learningRate / 50) * (100 - st.skills[st.goal]) / 40));
+  st.skills[st.goal] = Math.min(99, st.skills[st.goal] + gain);
+  st.burnout = Math.min(100, st.burnout + 6);
+  st.loyalty = Math.min(100, st.loyalty + 2);
+  s.log.unshift({ week: s.week, kind: "info", text: `${st.name} trained: +${gain} ${st.goal} (now ${st.skills[st.goal]}).` });
+  return true;
+}
+export function sabbaticalStaff(s: GameState, staffId: string): boolean {
+  const st = s.staff.find(x => x.id === staffId); if (!st) return false;
+  if (s.player.energy < 1) return false;
+  const cost = Math.round(st.salary * 2);
+  if (s.player.cash < cost) return false;
+  s.player.cash -= cost;
+  s.player.energy -= 1;
+  st.assignedProjectId = null;
+  st.burnout = Math.max(0, st.burnout - 35);
+  st.mood = Math.min(100, st.mood + 20);
+  st.loyalty = Math.min(100, st.loyalty + 5);
+  s.log.unshift({ week: s.week, kind: "info", text: `${st.name} took paid R&R (burnout ↓, mood ↑).` });
+  return true;
+}
+export function setStaffGoal(s: GameState, staffId: string, goal: Discipline) {
+  const st = s.staff.find(x => x.id === staffId); if (!st) return;
+  st.goal = goal;
+}
+
+
 export function spendOnMarketing(s: GameState, projectId: string, amount: number) {
   const p = s.projects.find(x => x.id === projectId); if (!p) return;
   if (p.stage === "cancelled") return;
