@@ -37,6 +37,10 @@ interface Store {
   renameProject: (projectId: string, title: string) => void;
   startDLC: (projectId: string, kind: DLCKind, name: string) => void;
   cancelDLC: (projectId: string, dlcId: string) => void;
+  trainStaff: (staffId: string) => void;
+  sabbaticalStaff: (staffId: string) => void;
+  setStaffGoal: (staffId: string, goal: import("./types").Discipline) => void;
+
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
