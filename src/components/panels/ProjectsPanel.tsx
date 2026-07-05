@@ -34,9 +34,11 @@ export function ProjectsPanel() {
   const state = useGame((s) => s.state)!;
   const cancelProject = useGame((s) => s.cancelProject);
   const spendOnMarketing = useGame((s) => s.spendOnMarketing);
+  const assignStaff = useGame((s) => s.assignStaff);
   const mine = state.projects.filter((p) => p.ownerStudioId === state.player.id);
   const [selectedId, setSelectedId] = useState<string | null>(mine[0]?.id ?? null);
   const selected = mine.find((p) => p.id === selectedId) ?? mine[0];
+
 
   return (
     <div className="grid gap-3 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] min-w-0">
