@@ -1,9 +1,13 @@
 import { useGame } from "@/game/store";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { FinanceCharts } from "./Charts";
+import { LOAN_OFFERS, canTakeLoan, computeLoanTerms } from "@/game/commands";
 
 export function FinancePanel() {
   const state = useGame((s) => s.state)!;
