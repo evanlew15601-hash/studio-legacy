@@ -5,7 +5,7 @@ import {
   salesSystem, publisherOfferSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
   engineSystem, postLaunchPatchSystem, franchiseAndDlcSystem, industryMilestoneSystem,
-  chartsSystem, awardsSystem, productionEventsSystem,
+  chartsSystem, awardsSystem, productionEventsSystem, loanPaymentSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
@@ -36,5 +36,6 @@ export function tick(s: GameState): GameState {
   eventSystem(s, ctx);
   tierUpgradeSystem(s, ctx);
   financeSystem(s, ctx);
+  loanPaymentSystem(s, ctx);
   return s;
 }

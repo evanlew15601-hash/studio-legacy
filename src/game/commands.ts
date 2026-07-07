@@ -55,7 +55,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 9,
+    schemaVersion: 11,
     seed,
     rngState: 0,
     week: 0,
@@ -94,6 +94,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     liveConsoles: [],
     charts: [],
     awards: [],
+    loans: [],
     gameOver: false,
   };
 
@@ -563,4 +564,78 @@ export function cancelDLC(s: GameState, projectId: string, dlcId: string) {
   const p = s.projects.find(x => x.id === projectId);
   if (!p) return;
   p.dlcs = p.dlcs.filter(d => d.id !== dlcId || d.status === "released");
+}
+
+// ---------- Loans ----------
+
+export interface LoanOffer {
+  id: string;
+  label: string;
+  principal: number;
+  termWeeks: number;
+  interestRate: number;  // total interest over the life of the loan
+  minReputation: number;
+  lenderName: string;
+}
+
+export const LOAN_OFFERS: LoanOffer[] = [
+  { id: "bridge",   label: "Bridge line",       principal:   50_000, termWeeks: 26, interestRate: 0.10, minReputation:  0, lenderName: "Neon Credit Union" },
+  { id: "growth",   label: "Growth loan",       principal:  200_000, termWeeks: 52, interestRate: 0.18, minReputation: 25, lenderName: "Ironwood Capital" },
+  { id: "scaleup",  label: "Scale-up facility", principal:  750_000, termWeeks: 78, interestRate: 0.28, minReputation: 50, lenderName: "Meridian Bank" },
+  { id: "flagship", label: "Flagship credit",   principal: 2_500_000, termWeeks: 104, interestRate: 0.42, minReputation: 70, lenderName: "Aurora Trust" },
+];
+
+export function computeLoanTerms(offer: LoanOffer) {
+  const totalOwed = offer.principal * (1 + offer.interestRate);
+  const weeklyPayment = Math.ceil(totalOwed / offer.termWeeks);
+  return { totalOwed, weeklyPayment };
+}
+
+export function canTakeLoan(s: GameState, offer: LoanOffer): { ok: boolean; reason?: string } {
+  if (s.gameOver) return { ok: false, reason: "Studio is closed." };
+  if (s.player.reputation < offer.minReputation) return { ok: false, reason: `Reputation ${offer.minReputation}+ required.` };
+  const activeCount = (s.loans ?? []).filter(l => l.status === "active").length;
+  if (activeCount >= 3) return { ok: false, reason: "Maximum 3 active loans." };
+  // Debt-to-cash cap: total outstanding cannot exceed 5x current cash+50k floor
+  const outstanding = (s.loans ?? []).filter(l => l.status === "active").reduce((a, l) => a + l.remainingBalance, 0);
+  const cap = Math.max(50_000, s.player.cash) * 5;
+  if (outstanding + offer.principal > cap) return { ok: false, reason: "Debt ceiling exceeded." };
+  return { ok: true };
+}
+
+export function takeLoan(s: GameState, offerId: string) {
+  const offer = LOAN_OFFERS.find(o => o.id === offerId);
+  if (!offer) return;
+  const check = canTakeLoan(s, offer);
+  if (!check.ok) return;
+  const { totalOwed, weeklyPayment } = computeLoanTerms(offer);
+  if (!Array.isArray(s.loans)) s.loans = [];
+  s.loans.push({
+    id: uid("loan"),
+    principal: offer.principal,
+    interestRate: offer.interestRate,
+    termWeeks: offer.termWeeks,
+    weeksRemaining: offer.termWeeks,
+    weeklyPayment,
+    remainingBalance: Math.round(totalOwed),
+    missedPayments: 0,
+    status: "active",
+    takenWeek: s.week,
+    lenderName: offer.lenderName,
+  });
+  s.player.cash += offer.principal;
+  s.log.unshift({ week: s.week, kind: "publisher", text: `Signed ${offer.label} with ${offer.lenderName}: +$${offer.principal.toLocaleString()} now, $${weeklyPayment.toLocaleString()}/wk × ${offer.termWeeks}w.` });
+}
+
+export function repayLoanEarly(s: GameState, loanId: string) {
+  const loan = (s.loans ?? []).find(l => l.id === loanId);
+  if (!loan || loan.status !== "active") return;
+  // Early payoff: 3% penalty on remaining balance
+  const payoff = Math.ceil(loan.remainingBalance * 1.03);
+  if (s.player.cash < payoff) return;
+  s.player.cash -= payoff;
+  loan.remainingBalance = 0;
+  loan.weeksRemaining = 0;
+  loan.status = "paid";
+  s.log.unshift({ week: s.week, kind: "publisher", text: `Paid off ${loan.lenderName} loan early ($${payoff.toLocaleString()}).` });
 }

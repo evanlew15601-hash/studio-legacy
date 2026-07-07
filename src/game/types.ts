@@ -403,6 +403,22 @@ export interface IndustryAward {
   units: number;
 }
 
+export type LoanStatus = "active" | "paid" | "defaulted";
+
+export interface Loan {
+  id: string;
+  principal: number;
+  interestRate: number;    // total interest as fraction (e.g. 0.20 = 20%)
+  termWeeks: number;
+  weeksRemaining: number;
+  weeklyPayment: number;
+  remainingBalance: number;
+  missedPayments: number;
+  status: LoanStatus;
+  takenWeek: number;
+  lenderName: string;
+}
+
 export interface GameState {
   schemaVersion: number;
   seed: string;
@@ -426,6 +442,7 @@ export interface GameState {
   liveConsoles: string[];
   charts: WeeklyChart[];
   awards: IndustryAward[];
+  loans: Loan[];
   gameOver: false | { reason: string; week: number };
 }
 
