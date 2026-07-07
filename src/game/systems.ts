@@ -1630,3 +1630,36 @@ export function productionEventsSystem(s: GameState, ctx: SysCtx) {
   }
 }
 
+
+// ---------- Loan repayment system ----------
+export function loanPaymentSystem(s: GameState, _ctx: SysCtx) {
+  if (!Array.isArray(s.loans) || s.loans.length === 0) return;
+  let missed = 0, paidOff = 0, defaulted = 0;
+  for (const loan of s.loans) {
+    if (loan.status !== "active") continue;
+    if (loan.remainingBalance <= 0) { loan.status = "paid"; loan.weeksRemaining = 0; continue; }
+    const payment = Math.min(loan.weeklyPayment, loan.remainingBalance);
+    if (s.player.cash >= payment) {
+      s.player.cash -= payment;
+      loan.remainingBalance = Math.max(0, loan.remainingBalance - payment);
+      loan.weeksRemaining = Math.max(0, loan.weeksRemaining - 1);
+      loan.missedPayments = 0;
+      if (loan.remainingBalance <= 0) { loan.status = "paid"; loan.weeksRemaining = 0; paidOff++; }
+    } else {
+      loan.missedPayments = (loan.missedPayments || 0) + 1;
+      loan.weeksRemaining = Math.max(0, loan.weeksRemaining - 1);
+      missed++;
+      s.player.reputation = clamp(s.player.reputation - 2, 0, 100);
+      // Compound penalty on missed weeks
+      loan.remainingBalance = Math.round(loan.remainingBalance * 1.01);
+      if (loan.missedPayments >= 4 || (loan.weeksRemaining <= 0 && loan.remainingBalance > 0)) {
+        loan.status = "defaulted";
+        defaulted++;
+        s.player.reputation = clamp(s.player.reputation - 12, 0, 100);
+      }
+    }
+  }
+  if (paidOff)   log(s, "publisher", `Repaid ${paidOff} loan${paidOff===1?"":"s"} in full.`);
+  if (missed)    log(s, "publisher", `Missed ${missed} loan payment${missed===1?"":"s"} — reputation dented, balance grew.`);
+  if (defaulted) log(s, "bankrupt", `Defaulted on ${defaulted} loan${defaulted===1?"":"s"} — reputation crushed.`);
+}
