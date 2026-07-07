@@ -94,6 +94,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     liveConsoles: [],
     charts: [],
     awards: [],
+    loans: [],
     gameOver: false,
   };
 
