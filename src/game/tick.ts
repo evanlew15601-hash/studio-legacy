@@ -36,5 +36,6 @@ export function tick(s: GameState): GameState {
   eventSystem(s, ctx);
   tierUpgradeSystem(s, ctx);
   financeSystem(s, ctx);
+  loanPaymentSystem(s, ctx);
   return s;
 }
