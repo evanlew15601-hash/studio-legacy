@@ -55,7 +55,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 9,
+    schemaVersion: 11,
     seed,
     rngState: 0,
     week: 0,
