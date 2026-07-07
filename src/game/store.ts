@@ -40,7 +40,8 @@ interface Store {
   trainStaff: (staffId: string) => void;
   sabbaticalStaff: (staffId: string) => void;
   setStaffGoal: (staffId: string, goal: import("./types").Discipline) => void;
-
+  takeLoan: (offerId: string) => void;
+  repayLoanEarly: (loanId: string) => void;
 }
 
 function mutate(s: GameState | null, fn: (s: GameState) => void): GameState | null {
