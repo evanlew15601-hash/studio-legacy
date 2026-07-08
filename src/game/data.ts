@@ -217,6 +217,36 @@ export const FEATURE_CATALOG: FeatureDef[] = [
     description: "Overlay APIs, hotkeys, and clip capture." },
 ];
 
+const SCOPE_RANK: Record<ScopeTier, number> = { small: 1, medium: 2, large: 3, epic: 4 };
+
+export function featureMatchesGenre(def: FeatureDef, genre: Genre): boolean {
+  return def.genres === "any" || def.genres.includes(genre);
+}
+
+export function featureAvailableInEra(def: FeatureDef, era: TechEra): boolean {
+  const idx = ERA_ORDER_INDEX[era];
+  if (def.minEra && idx < ERA_ORDER_INDEX[def.minEra]) return false;
+  if (def.maxEra && idx > ERA_ORDER_INDEX[def.maxEra]) return false;
+  return true;
+}
+
+export function baseFeaturesFor(genre: Genre, scope: ScopeTier, era: TechEra): FeatureDef[] {
+  const rank = SCOPE_RANK[scope];
+  return FEATURE_CATALOG.filter(f =>
+    f.base && featureMatchesGenre(f, genre) && featureAvailableInEra(f, era) &&
+    SCOPE_RANK[f.scopeMin ?? "small"] <= rank,
+  );
+}
+
+export function researchableFeaturesFor(genre: Genre, era: TechEra, alreadyHave: string[]): FeatureDef[] {
+  return FEATURE_CATALOG.filter(f =>
+    !f.base && featureMatchesGenre(f, genre) && featureAvailableInEra(f, era) &&
+    !alreadyHave.includes(f.id),
+  );
+}
+
+
+
 
 export const IDENTITY_TAGS_FROM_PROJECT = (p: { genre: Genre; scope: string; reviewScore: number | null }): IdentityTag[] => {
   const out: IdentityTag[] = [];
