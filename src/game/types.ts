@@ -76,13 +76,16 @@ export interface FeatureDef {
   name: string;
   genres: Genre[] | "any";
   minEra?: TechEra;
+  maxEra?: TechEra;        // no longer relevant / expected after this era
   base: boolean;          // included by default for matching genre+scope
   scopeMin?: ScopeTier;   // base inclusion threshold
   complexity: number;
   qualityBonus: number;
   researchCost: number;
   researchWeeks: number;
+  description?: string;   // shown in the New Project dialog for context
 }
+
 
 export type ProjectStage =
   | "concept" | "prototype" | "preprod" | "production"

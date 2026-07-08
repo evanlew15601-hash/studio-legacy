@@ -114,52 +114,107 @@ export const SCOPE_FEATURE_COUNT: Record<string, number> = { small: 4, medium: 8
 
 // ---------- Feature catalog ----------
 // Features have weight (drive how long the game takes) and quality bonus (drive review).
-// Base features are auto-included on project start (filtered by genre + scope tier).
+// Base features are auto-included on project start (filtered by genre + scope tier + era).
 // Non-base features can be researched mid-development for cash + weeks.
+// minEra / maxEra gate features to periods where the tech / market supports them.
 export const FEATURE_CATALOG: FeatureDef[] = [
-  // Universal core (small+)
-  { id: "core_loop",        name: "Core gameplay loop",   genres: "any", base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 6, researchCost: 0,     researchWeeks: 0  },
-  { id: "tutorial",         name: "Tutorial / onboarding",genres: "any", base: true,  scopeMin: "small",  complexity: 1, qualityBonus: 3, researchCost: 5000,  researchWeeks: 3  },
-  { id: "save_system",      name: "Save / checkpoint",    genres: "any", base: true,  scopeMin: "small",  complexity: 1, qualityBonus: 2, researchCost: 4000,  researchWeeks: 2  },
-  { id: "settings",         name: "Options & accessibility", genres: "any", base: true, scopeMin: "small", complexity: 1, qualityBonus: 2, researchCost: 4000, researchWeeks: 2 },
-  // Universal optional
-  { id: "cloud_save",       name: "Cloud save",           genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 3, researchCost: 12000, researchWeeks: 4 },
-  { id: "achievements",     name: "Achievements",         genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 2, researchCost: 8000,  researchWeeks: 3 },
-  { id: "controller",       name: "Full controller support", genres: "any", base: false, complexity: 1, qualityBonus: 2, researchCost: 6000,  researchWeeks: 3 },
-  { id: "modding",          name: "Mod tools",            genres: "any", base: false, complexity: 3, qualityBonus: 5, researchCost: 25000, researchWeeks: 8 },
-  { id: "localization",     name: "Localization (5 langs)", genres: "any", base: false, complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 6 },
-  // Universal medium+
-  { id: "sound_design",     name: "Original sound design",genres: "any", base: true,  scopeMin: "medium", complexity: 2, qualityBonus: 5, researchCost: 12000, researchWeeks: 4 },
-  { id: "voice_acting",     name: "Voice acting",         genres: "any", base: false, complexity: 3, qualityBonus: 6, researchCost: 35000, researchWeeks: 10 },
-  // Large+
-  { id: "cinematics",       name: "Cinematics",           genres: "any", base: true,  scopeMin: "large",  complexity: 3, qualityBonus: 6, researchCost: 40000, researchWeeks: 10 },
-  { id: "online_mp",        name: "Online multiplayer",   genres: ["shooter","sports","racing","live-service","strategy"], base: false, minEra: "hd-online", complexity: 4, qualityBonus: 8, researchCost: 60000, researchWeeks: 14 },
+  // -------- Universal core (small+, always available) --------
+  { id: "core_loop",        name: "Core gameplay loop",   genres: "any", base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 6, researchCost: 0,     researchWeeks: 0,
+    description: "The single verb a player does over and over. Nothing ships without one." },
+  { id: "highscore_table",  name: "High-score table",     genres: "any", base: true,  scopeMin: "small", maxEra: "8bit-console", complexity: 1, qualityBonus: 3, researchCost: 2000, researchWeeks: 1,
+    description: "Three-letter initials on a CRT — the arcade-era brag board." },
+  { id: "save_password",    name: "Password save",        genres: "any", base: true,  scopeMin: "small", minEra: "8bit-console", maxEra: "16bit", complexity: 1, qualityBonus: 2, researchCost: 2000, researchWeeks: 1,
+    description: "Long alphanumeric codes stapled inside the manual." },
+  { id: "save_system",      name: "Save / checkpoint",    genres: "any", base: true,  scopeMin: "small", minEra: "16bit", complexity: 1, qualityBonus: 3, researchCost: 4000,  researchWeeks: 2,
+    description: "Battery-backed carts, memory cards, or disk saves." },
+  { id: "tutorial",         name: "Tutorial / onboarding",genres: "any", base: true,  scopeMin: "medium", minEra: "16bit", complexity: 1, qualityBonus: 3, researchCost: 5000,  researchWeeks: 3,
+    description: "Guided first-hour experience — expected once games got long enough to need one." },
+  { id: "settings",         name: "Options & accessibility", genres: "any", base: true, scopeMin: "medium", minEra: "16bit", complexity: 1, qualityBonus: 2, researchCost: 4000, researchWeeks: 2,
+    description: "Volume, controls, subtitles — bare minimum modern-era polish." },
 
-  // RPG
+  // -------- Era-defining optional features --------
+  { id: "chiptune_audio",   name: "Chiptune soundtrack",  genres: "any", base: true,  scopeMin: "medium", minEra: "8bit-console", maxEra: "16bit", complexity: 2, qualityBonus: 5, researchCost: 6000,  researchWeeks: 3,
+    description: "Square-wave composer work — the sound of the cartridge era." },
+  { id: "sound_design",     name: "Original sound design",genres: "any", base: true,  scopeMin: "medium", minEra: "early-3d", complexity: 2, qualityBonus: 5, researchCost: 12000, researchWeeks: 4,
+    description: "Recorded SFX and streaming CD audio — a post-16-bit expectation." },
+  { id: "voice_acting",     name: "Voice acting",         genres: "any", base: false, minEra: "early-3d", complexity: 3, qualityBonus: 7, researchCost: 35000, researchWeeks: 10,
+    description: "CD-ROM opened the door; the hd-online era made it standard." },
+  { id: "cinematics",       name: "Prerendered cinematics", genres: "any", base: true, scopeMin: "large", minEra: "early-3d", complexity: 3, qualityBonus: 6, researchCost: 40000, researchWeeks: 10,
+    description: "Full-motion video cutscenes — impossible on cartridges." },
+  { id: "cutscenes_2d",     name: "In-engine cutscenes",  genres: "any", base: false, minEra: "16bit", maxEra: "early-3d", complexity: 2, qualityBonus: 4, researchCost: 12000, researchWeeks: 5,
+    description: "Sprite/dialog cutscenes — the 16-bit era's cinematic language." },
+  { id: "mocap",            name: "Motion capture",       genres: "any", base: false, minEra: "hd-online", complexity: 4, qualityBonus: 8, researchCost: 90000, researchWeeks: 12,
+    description: "Studio-recorded animation. Expensive but expected in AAA HD." },
+  { id: "hd_textures",      name: "HD art pipeline",      genres: "any", base: false, minEra: "hd-online", complexity: 3, qualityBonus: 6, researchCost: 45000, researchWeeks: 10,
+    description: "High-res assets sized for 720p+ displays." },
+  { id: "raytracing",       name: "Real-time ray tracing", genres: "any", base: false, minEra: "streaming", complexity: 4, qualityBonus: 7, researchCost: 120000, researchWeeks: 12,
+    description: "Hardware-accelerated lighting. Halo/marketing-grade visuals." },
+  { id: "ai_asset_gen",     name: "AI-assisted asset pipeline", genres: "any", base: false, minEra: "ai-tools", complexity: 3, qualityBonus: 6, researchCost: 80000, researchWeeks: 8,
+    description: "Generative tooling that multiplies art output." },
+
+  // -------- Platform / distribution era gates --------
+  { id: "cloud_save",       name: "Cloud save",           genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 3, researchCost: 12000, researchWeeks: 4,
+    description: "Requires online storefronts — hd-online onwards." },
+  { id: "achievements",     name: "Achievements",         genres: "any", base: false, minEra: "hd-online", complexity: 1, qualityBonus: 3, researchCost: 8000,  researchWeeks: 3,
+    description: "Xbox Live-era invention. Free reputational polish once available." },
+  { id: "controller",       name: "Full controller support", genres: "any", base: false, minEra: "16bit", complexity: 1, qualityBonus: 2, researchCost: 6000,  researchWeeks: 3,
+    description: "Multi-button controllers with analog sticks (early-3d onwards make it worth more)." },
+  { id: "touch_controls",   name: "Touch controls",       genres: "any", base: false, minEra: "mobile-rise", complexity: 1, qualityBonus: 3, researchCost: 6000, researchWeeks: 3,
+    description: "One-thumb schemes for phones and tablets." },
+  { id: "motion_controls",  name: "Motion controls",      genres: "any", base: false, minEra: "hd-online", maxEra: "live-service", complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 6,
+    description: "Wiimote / Move / Kinect era gimmick — great when it fits, dated later." },
+  { id: "vr_support",       name: "VR mode",              genres: "any", base: false, minEra: "live-service", complexity: 4, qualityBonus: 6, researchCost: 60000, researchWeeks: 12,
+    description: "Room-scale locomotion, comfort options, and a whole new QA pass." },
+  { id: "crossplay",        name: "Cross-platform play",  genres: ["shooter","sports","racing","live-service","strategy"], base: false, minEra: "streaming", complexity: 3, qualityBonus: 6, researchCost: 45000, researchWeeks: 8,
+    description: "Requires every platform holder to say yes. Modern-era expectation." },
+
+  // -------- Localization / community --------
+  { id: "modding",          name: "Mod tools",            genres: "any", base: false, minEra: "early-3d", complexity: 3, qualityBonus: 5, researchCost: 25000, researchWeeks: 8,
+    description: "Ship the editor. Longevity insurance for PC titles." },
+  { id: "localization",     name: "Localization (5 langs)", genres: "any", base: false, minEra: "16bit", complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 6,
+    description: "Text + voice pass for major regions. Non-trivial before Unicode tooling." },
+  { id: "online_mp",        name: "Online multiplayer",   genres: ["shooter","sports","racing","live-service","strategy","action"], base: false, minEra: "hd-online", complexity: 4, qualityBonus: 8, researchCost: 60000, researchWeeks: 14,
+    description: "Matchmaking, servers, and the ops burden that comes with them." },
+  { id: "lan_mp",           name: "LAN / split-screen multiplayer", genres: ["shooter","racing","sports","action","platformer"], base: false, minEra: "16bit", maxEra: "hd-online", complexity: 2, qualityBonus: 5, researchCost: 10000, researchWeeks: 5,
+    description: "Couch and network-cable multiplayer — huge review draw in its era." },
+
+  // -------- RPG --------
   { id: "rpg_dialogue",     name: "Branching dialogue",   genres: ["rpg","narrative"], base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 5, researchCost: 10000, researchWeeks: 4 },
   { id: "rpg_inventory",    name: "Inventory & loot",     genres: ["rpg"],             base: true,  scopeMin: "small",  complexity: 2, qualityBonus: 4, researchCost: 8000,  researchWeeks: 4 },
   { id: "rpg_quests",       name: "Sidequest system",     genres: ["rpg"],             base: true,  scopeMin: "medium", complexity: 3, qualityBonus: 6, researchCost: 18000, researchWeeks: 6 },
-  { id: "rpg_companions",   name: "Companions",           genres: ["rpg"],             base: false, complexity: 3, qualityBonus: 7, researchCost: 28000, researchWeeks: 8 },
-  { id: "rpg_morality",     name: "Morality system",      genres: ["rpg","narrative"], base: false, complexity: 2, qualityBonus: 5, researchCost: 15000, researchWeeks: 5 },
-  // Shooter
+  { id: "rpg_companions",   name: "Companions",           genres: ["rpg"],             base: false, minEra: "early-3d", complexity: 3, qualityBonus: 7, researchCost: 28000, researchWeeks: 8 },
+  { id: "rpg_morality",     name: "Morality system",      genres: ["rpg","narrative"], base: false, minEra: "early-3d", complexity: 2, qualityBonus: 5, researchCost: 15000, researchWeeks: 5 },
+  { id: "rpg_openworld",    name: "Open-world map",       genres: ["rpg","action"],    base: false, minEra: "hd-online", complexity: 5, qualityBonus: 9, researchCost: 120000, researchWeeks: 18,
+    description: "Streaming world tech, quest density, and an eighteen-month content burn." },
+  // -------- Shooter --------
   { id: "shooter_gunplay",  name: "Gunplay & recoil",     genres: ["shooter"],         base: true,  scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 0, researchWeeks: 0 },
   { id: "shooter_ai",       name: "Enemy AI",             genres: ["shooter","horror"],base: true,  scopeMin: "small", complexity: 3, qualityBonus: 5, researchCost: 14000, researchWeeks: 5 },
-  { id: "shooter_destr",    name: "Destruction physics",  genres: ["shooter"],         base: false, complexity: 4, qualityBonus: 7, researchCost: 35000, researchWeeks: 10 },
-  // Strategy / Sim
+  { id: "shooter_destr",    name: "Destruction physics",  genres: ["shooter"],         base: false, minEra: "hd-online", complexity: 4, qualityBonus: 7, researchCost: 35000, researchWeeks: 10 },
+  { id: "shooter_bhop",     name: "Twitch movement kit",  genres: ["shooter"],         base: false, minEra: "early-3d", maxEra: "hd-online", complexity: 2, qualityBonus: 5, researchCost: 8000, researchWeeks: 4,
+    description: "Bunny-hop, rocket-jump — arena-shooter era craft." },
+  // -------- Strategy / Sim --------
   { id: "strat_economy",    name: "Economy simulation",   genres: ["strategy","sim"],  base: true,  scopeMin: "small", complexity: 3, qualityBonus: 6, researchCost: 12000, researchWeeks: 5 },
   { id: "strat_diplomacy",  name: "Diplomacy",            genres: ["strategy"],        base: false, complexity: 3, qualityBonus: 6, researchCost: 20000, researchWeeks: 7 },
-  // Puzzle / Platformer
+  // -------- Puzzle / Platformer --------
   { id: "puzzle_levels",    name: "Handcrafted levels",   genres: ["puzzle","platformer"], base: true, scopeMin: "small", complexity: 2, qualityBonus: 5, researchCost: 6000, researchWeeks: 3 },
-  { id: "puzzle_editor",    name: "Level editor",         genres: ["puzzle","platformer"], base: false, complexity: 3, qualityBonus: 5, researchCost: 22000, researchWeeks: 8 },
-  // Narrative / Horror
+  { id: "puzzle_editor",    name: "Level editor",         genres: ["puzzle","platformer"], base: false, minEra: "16bit", complexity: 3, qualityBonus: 5, researchCost: 22000, researchWeeks: 8 },
+  // -------- Narrative / Horror --------
   { id: "narr_branching",   name: "Branching narrative",  genres: ["narrative","horror"], base: true, scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 12000, researchWeeks: 5 },
-  { id: "horror_atmosphere",name: "Atmospheric audio",    genres: ["horror"],          base: true,  scopeMin: "small", complexity: 2, qualityBonus: 6, researchCost: 10000, researchWeeks: 4 },
-  // Racing / Sports
+  { id: "horror_atmosphere",name: "Atmospheric audio",    genres: ["horror"],          base: true,  scopeMin: "small", minEra: "16bit", complexity: 2, qualityBonus: 6, researchCost: 10000, researchWeeks: 4 },
+  // -------- Racing / Sports --------
   { id: "racing_handling",  name: "Vehicle handling",     genres: ["racing"],          base: true,  scopeMin: "small", complexity: 3, qualityBonus: 6, researchCost: 14000, researchWeeks: 5 },
   { id: "sports_leagues",   name: "Season / league mode", genres: ["sports"],          base: true,  scopeMin: "small", complexity: 2, qualityBonus: 5, researchCost: 12000, researchWeeks: 4 },
-  // Live-service
-  { id: "ls_seasons",       name: "Seasonal content",     genres: ["live-service"],    base: true,  scopeMin: "medium", complexity: 4, qualityBonus: 7, researchCost: 30000, researchWeeks: 8 },
+  { id: "sports_licensed",  name: "Licensed teams & players", genres: ["sports"],      base: false, minEra: "hd-online", complexity: 2, qualityBonus: 7, researchCost: 90000, researchWeeks: 6,
+    description: "Real leagues sell copies; the license fees eat margin." },
+  // -------- Live-service --------
+  { id: "ls_seasons",       name: "Seasonal content",     genres: ["live-service"],    base: true,  scopeMin: "medium", minEra: "live-service", complexity: 4, qualityBonus: 7, researchCost: 30000, researchWeeks: 8 },
   { id: "ls_battlepass",    name: "Battle pass",          genres: ["live-service"],    base: false, minEra: "live-service", complexity: 2, qualityBonus: 4, researchCost: 18000, researchWeeks: 5 },
+  { id: "ls_gacha",         name: "Gacha monetization",   genres: ["live-service","rpg"], base: false, minEra: "mobile-rise", complexity: 3, qualityBonus: 3, researchCost: 25000, researchWeeks: 6,
+    description: "High revenue ceiling, high reputational risk." },
+  { id: "ls_esports",       name: "Esports competitive mode", genres: ["shooter","sports","racing","live-service","strategy"], base: false, minEra: "live-service", complexity: 4, qualityBonus: 6, researchCost: 55000, researchWeeks: 10,
+    description: "Ranked ladders, spectator tools, anti-cheat." },
+  { id: "streaming_tools",  name: "Streamer integration", genres: "any", base: false, minEra: "streaming", complexity: 2, qualityBonus: 4, researchCost: 15000, researchWeeks: 4,
+    description: "Overlay APIs, hotkeys, and clip capture." },
 ];
 
 const SCOPE_RANK: Record<ScopeTier, number> = { small: 1, medium: 2, large: 3, epic: 4 };
@@ -169,9 +224,10 @@ export function featureMatchesGenre(def: FeatureDef, genre: Genre): boolean {
 }
 
 export function featureAvailableInEra(def: FeatureDef, era: TechEra): boolean {
-  if (!def.minEra) return true;
-  const order = ["16bit","early-3d","hd-online","mobile-rise","live-service","streaming","ai-tools"];
-  return order.indexOf(era) >= order.indexOf(def.minEra);
+  const idx = ERA_ORDER_INDEX[era];
+  if (def.minEra && idx < ERA_ORDER_INDEX[def.minEra]) return false;
+  if (def.maxEra && idx > ERA_ORDER_INDEX[def.maxEra]) return false;
+  return true;
 }
 
 export function baseFeaturesFor(genre: Genre, scope: ScopeTier, era: TechEra): FeatureDef[] {
@@ -188,6 +244,9 @@ export function researchableFeaturesFor(genre: Genre, era: TechEra, alreadyHave:
     !alreadyHave.includes(f.id),
   );
 }
+
+
+
 
 export const IDENTITY_TAGS_FROM_PROJECT = (p: { genre: Genre; scope: string; reviewScore: number | null }): IdentityTag[] => {
   const out: IdentityTag[] = [];
