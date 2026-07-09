@@ -308,6 +308,11 @@ export interface PlayerStudio {
   founded: number;              // week
 }
 
+export type AIStudioArchetype =
+  | "bedroom-coder" | "arcade-veteran" | "cartridge-house" | "cd-pioneer"
+  | "boutique-indie" | "middleware-shop" | "aa-workhorse" | "aaa-blockbuster"
+  | "mobile-mill" | "live-service-op" | "prestige-narrative" | "vr-experimenter" | "ai-native";
+
 export interface AIStudio {
   id: string;
   name: string;
@@ -319,6 +324,9 @@ export interface AIStudio {
   prefersGenre: Genre;
   alive: boolean;
   foundedWeek: number;
+  archetype?: AIStudioArchetype;
+  qualityCeiling?: number;   // hard cap for review scores (default ~75; no rival ever ships a truly great game)
+  handcraftedId?: string;    // if spawned from HANDCRAFTED_STUDIOS
 }
 
 export type StudioOrigin =
