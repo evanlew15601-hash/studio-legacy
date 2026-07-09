@@ -1,4 +1,5 @@
 import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier, Platform, Engine } from "./types";
+import { uid, type RngCtx } from "./rng";
 
 export const FIRST_NAMES = [
   "Alex","Sam","Jordan","Riley","Casey","Morgan","Taylor","Jamie","Devon","Reese",
