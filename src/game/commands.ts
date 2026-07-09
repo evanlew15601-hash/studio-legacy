@@ -2,7 +2,7 @@
 
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind, DLCKind, DLC, PublisherContract, Discipline } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio } from "./data";
 import { genStaff, genProject } from "./systems";
 
 export function engineUpgradeCost(kind: EngineUpgradeKind, engine?: Engine) {
@@ -46,12 +46,13 @@ export function createNewGame(opts: NewGameOptions): GameState {
     relationship: 0, prefersGenres: ["rpg","shooter","sim"] as Genre[],
   }));
 
-  const aiStudios = AI_STUDIO_NAMES.slice(0, 8).map(name => ({
-    id: uid("ai"), name, tier: "indie" as const, reputation: rng.int(15, 50),
-    cash: rng.int(80_000, 400_000), staffCount: rng.int(3, 12),
-    activeProjectId: null, prefersGenre: rng.pick(["rpg","shooter","sim","narrative","puzzle"] as Genre[]),
-    alive: true, foundedWeek: 0,
-  }));
+  // Seed the world with handcrafted studios whose founding year has already passed,
+  // then top up with era-appropriate procedural studios so the industry looks alive.
+  const aiStudios = HANDCRAFTED_STUDIOS
+    .filter(h => h.foundedYear <= opts.startYear)
+    .map(h => handcraftedToAIStudio(h, 0));
+  const targetProcedural = Math.max(0, 6 - aiStudios.length);
+  for (let i = 0; i < targetProcedural; i++) aiStudios.push(makeProceduralAIStudio(rng, 0, era));
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
