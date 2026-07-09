@@ -1137,24 +1137,39 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
 // ---------- 8. Competitor lifecycle ----------
 
 export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
-  if (s.week % 26 !== 0) return; // semi-annually
-  // Bankrupt low-rep studios occasionally
+  const year = s.startYear + Math.floor(s.week / 52);
+
+  // A) Spawn handcrafted studios that "went public" this year and aren't in the world yet.
+  //    Runs every week (cheap: HANDCRAFTED_STUDIOS is small), so studios appear on their real year.
+  for (const def of HANDCRAFTED_STUDIOS) {
+    if (year < def.foundedYear) continue;
+    if (s.aiStudios.some(a => a.handcraftedId === def.id)) continue;
+    const ai = handcraftedToAIStudio(def, s.week);
+    s.aiStudios.push(ai);
+    s.log.unshift({ week: s.week, kind: "rival", text: `New studio founded: ${ai.name}.` });
+    s.worldEvents.unshift({
+      id: uid("we"), week: s.week, year, kind: "industry", era: s.market.era,
+      title: `${ai.name} opens its doors`, body: def.blurb,
+    });
+  }
+
+  if (s.week % 26 !== 0) return; // semi-annual for the rest
+
+  // B) Bankrupt struggling studios (never handcrafted ones — they anchor lore).
   for (const ai of s.aiStudios) {
-    if (!ai.alive) continue;
-    if (ai.reputation < 10 && ctx.rng.chance(0.1)) {
+    if (!ai.alive || ai.handcraftedId) continue;
+    if (ai.reputation < 10 && ctx.rng.chance(0.15)) {
       ai.alive = false;
       log(s, "rival", `${ai.name} closed its doors.`);
     }
   }
-  // Birth a new studio occasionally
-  if (ctx.rng.chance(0.4) && s.aiStudios.filter(a => a.alive).length < 12) {
-    const name = ctx.rng.pick(AI_STUDIO_NAMES) + " " + ctx.rng.int(2, 99);
-    s.aiStudios.push({
-      id: uid("ai"), name, tier: "indie", reputation: ctx.rng.int(5, 25), cash: 50000,
-      staffCount: ctx.rng.int(2, 6), activeProjectId: null,
-      prefersGenre: ctx.rng.pick(GENRES), alive: true, foundedWeek: s.week,
-    });
-    log(s, "rival", `New studio founded: ${name}.`);
+
+  // C) Era-flavored procedural births to keep the world populated.
+  const aliveCount = s.aiStudios.filter(a => a.alive).length;
+  if (ctx.rng.chance(0.5) && aliveCount < 14) {
+    const ai = makeProceduralAIStudio(ctx.rng, s.week, s.market.era);
+    s.aiStudios.push(ai);
+    log(s, "rival", `New studio founded: ${ai.name}.`);
   }
 }
 
