@@ -11,6 +11,7 @@ import {
   FIRST_NAMES, LAST_NAMES, GAME_TITLE_LEFT, GAME_TITLE_RIGHT, ERA_TIMELINE, ERA_GENRE_BIAS,
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
   EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra, CONSOLE_TIMELINE,
+  WORLD_LORE_EVENTS, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio,
 } from "./data";
 import type { ProjectFeature } from "./types";
 
@@ -751,7 +752,15 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
       ? s.player.reputation
       : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
     const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
-    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
+    let finalScore = Math.round(projected + ctx.rng.gauss(0, noiseSigma));
+    // Hard quality ceiling for AI studios — no rival ever ships a *truly great* game.
+    // Handcrafted studios have their own ceiling; procedural fall back to 75.
+    if (p.ownerStudioId !== s.player.id) {
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      const ceiling = ai?.qualityCeiling ?? 75;
+      if (finalScore > ceiling) finalScore = ceiling - ctx.rng.int(0, 2);
+    }
+    p.reviewScore = clamp(finalScore, 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
 
 
@@ -1128,24 +1137,39 @@ export function aiStudioReleaseSystem(s: GameState, ctx: SysCtx) {
 // ---------- 8. Competitor lifecycle ----------
 
 export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
-  if (s.week % 26 !== 0) return; // semi-annually
-  // Bankrupt low-rep studios occasionally
+  const year = s.startYear + Math.floor(s.week / 52);
+
+  // A) Spawn handcrafted studios that "went public" this year and aren't in the world yet.
+  //    Runs every week (cheap: HANDCRAFTED_STUDIOS is small), so studios appear on their real year.
+  for (const def of HANDCRAFTED_STUDIOS) {
+    if (year < def.foundedYear) continue;
+    if (s.aiStudios.some(a => a.handcraftedId === def.id)) continue;
+    const ai = handcraftedToAIStudio(def, s.week);
+    s.aiStudios.push(ai);
+    s.log.unshift({ week: s.week, kind: "rival", text: `New studio founded: ${ai.name}.` });
+    s.worldEvents.unshift({
+      id: uid("we"), week: s.week, year, kind: "industry", era: s.market.era,
+      title: `${ai.name} opens its doors`, body: def.blurb,
+    });
+  }
+
+  if (s.week % 26 !== 0) return; // semi-annual for the rest
+
+  // B) Bankrupt struggling studios (never handcrafted ones — they anchor lore).
   for (const ai of s.aiStudios) {
-    if (!ai.alive) continue;
-    if (ai.reputation < 10 && ctx.rng.chance(0.1)) {
+    if (!ai.alive || ai.handcraftedId) continue;
+    if (ai.reputation < 10 && ctx.rng.chance(0.15)) {
       ai.alive = false;
       log(s, "rival", `${ai.name} closed its doors.`);
     }
   }
-  // Birth a new studio occasionally
-  if (ctx.rng.chance(0.4) && s.aiStudios.filter(a => a.alive).length < 12) {
-    const name = ctx.rng.pick(AI_STUDIO_NAMES) + " " + ctx.rng.int(2, 99);
-    s.aiStudios.push({
-      id: uid("ai"), name, tier: "indie", reputation: ctx.rng.int(5, 25), cash: 50000,
-      staffCount: ctx.rng.int(2, 6), activeProjectId: null,
-      prefersGenre: ctx.rng.pick(GENRES), alive: true, foundedWeek: s.week,
-    });
-    log(s, "rival", `New studio founded: ${name}.`);
+
+  // C) Era-flavored procedural births to keep the world populated.
+  const aliveCount = s.aiStudios.filter(a => a.alive).length;
+  if (ctx.rng.chance(0.5) && aliveCount < 14) {
+    const ai = makeProceduralAIStudio(ctx.rng, s.week, s.market.era);
+    s.aiStudios.push(ai);
+    log(s, "rival", `New studio founded: ${ai.name}.`);
   }
 }
 
@@ -1291,22 +1315,28 @@ export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
     s.log.unshift({ week: s.week, kind: "era", text: `Hardware: ${c.manufacturer} launches the ${c.name}.` });
   }
 
-  // 1983 video game crash flavor event
-  if (era === "arcade-home" && year === 1983 && !s.worldEvents.some(w => w.id === "we_crash83")) {
+  // Scripted world-lore beats — the actual story of the industry, year by year.
+  // Each fires once (idempotent on id) on/after its historical year.
+  for (const lore of WORLD_LORE_EVENTS) {
+    if (year < lore.year) continue;
+    if (s.worldEvents.some(w => w.id === lore.id)) continue;
     s.worldEvents.unshift({
-      id: "we_crash83",
-      week: s.week,
-      year,
-      kind: "market-crash",
-      era,
-      title: "The Great Console Crash",
-      body: "A flood of low-quality cartridges has crushed retailer confidence. The home console market is in freefall — only home computers and arcades are paying out this year.",
+      id: lore.id, week: s.week, year: lore.year, kind: lore.kind, era: lore.era,
+      title: lore.title, body: lore.body,
     });
-    s.log.unshift({ week: s.week, kind: "event", text: "The Great Console Crash rattles the industry." });
-    for (const g of GENRES) s.market.genreDemand[g] = clamp(s.market.genreDemand[g] * 0.8, 0.5, 1.8);
+    s.log.unshift({ week: s.week, kind: "event", text: lore.title });
+    if (lore.effects?.demandShift) {
+      for (const [g, mult] of Object.entries(lore.effects.demandShift)) {
+        const key = g as Genre;
+        s.market.genreDemand[key] = clamp(s.market.genreDemand[key] * (mult as number), 0.4, 2.0);
+      }
+    }
+    if (lore.effects?.reputationShift) {
+      s.player.reputation = clamp(s.player.reputation + lore.effects.reputationShift, 0, 100);
+    }
   }
 
-  if (s.worldEvents.length > 80) s.worldEvents.length = 80;
+  if (s.worldEvents.length > 120) s.worldEvents.length = 120;
 }
 
 // ---------- 15. Charts + awards system ----------

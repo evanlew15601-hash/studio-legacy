@@ -2,33 +2,32 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 11;
+export const CURRENT_SCHEMA = 12;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
-  if (state.schemaVersion === 6) {
-    state.weeklyHistory = [];
-    state.schemaVersion = 7;
-  }
-  if (state.schemaVersion === 7) {
-    state.worldEvents = [];
-    state.liveConsoles = [];
-    state.schemaVersion = 8;
-  }
-  if (state.schemaVersion === 8) {
-    state.charts = [];
-    state.awards = [];
-    state.schemaVersion = 9;
-  }
+  if (state.schemaVersion === 6) { state.weeklyHistory = []; state.schemaVersion = 7; }
+  if (state.schemaVersion === 7) { state.worldEvents = []; state.liveConsoles = []; state.schemaVersion = 8; }
+  if (state.schemaVersion === 8) { state.charts = []; state.awards = []; state.schemaVersion = 9; }
   if (state.schemaVersion === 9) {
-    for (const p of state.projects ?? []) {
-      if (!Array.isArray(p.productionEvents)) p.productionEvents = [];
-    }
+    for (const p of state.projects ?? []) if (!Array.isArray(p.productionEvents)) p.productionEvents = [];
     state.schemaVersion = 10;
   }
   if (state.schemaVersion === 10) {
     if (!Array.isArray(state.loans)) state.loans = [];
     state.schemaVersion = 11;
+  }
+  if (state.schemaVersion === 11) {
+    // Backfill qualityCeiling / archetype on existing AI studios so old saves still cap reviews.
+    for (const ai of state.aiStudios ?? []) {
+      if (typeof ai.qualityCeiling !== "number") {
+        ai.qualityCeiling = ai.tier === "aaa" ? 80 : ai.tier === "aa" ? 76 : 70;
+      }
+      if (!ai.archetype) {
+        ai.archetype = ai.tier === "aaa" ? "aaa-blockbuster" : ai.tier === "aa" ? "aa-workhorse" : "boutique-indie";
+      }
+    }
+    state.schemaVersion = 12;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");

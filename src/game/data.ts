@@ -1,4 +1,5 @@
 import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier, Platform, Engine } from "./types";
+import { uid, type RngCtx } from "./rng";
 
 export const FIRST_NAMES = [
   "Alex","Sam","Jordan","Riley","Casey","Morgan","Taylor","Jamie","Devon","Reese",
@@ -608,5 +609,309 @@ export function makeStarterEngine(id: string, ownerStudioId: string): Engine {
     buildWeeksRemaining: 0,
     upgrade: null,
     retired: false,
+  };
+}
+
+// ================================================================================================
+// World Lore Timeline
+// ------------------------------------------------------------------------------------------------
+// Hand-crafted narrative beats fired on their historical year. This is what makes the world feel
+// *lived-in* — not just console launches, but crashes, storefronts, cultural moments, and the
+// slow march of platform business models. All names are fictional but rhyme with real history.
+// Fired once each by industryMilestoneSystem (quarterly check).
+// ================================================================================================
+
+export interface WorldLoreEvent {
+  id: string;
+  year: number;
+  era: TechEra;
+  kind: "industry" | "market-crash" | "tech-breakthrough";
+  title: string;
+  body: string;
+  effects?: {
+    demandShift?: Partial<Record<Genre, number>>; // multiplier applied ONCE
+    reputationShift?: number;                     // small player reputation delta
+  };
+}
+
+export const WORLD_LORE_EVENTS: WorldLoreEvent[] = [
+  { id: "lore_82_cart_glut", year: 1982, era: "arcade-home", kind: "industry",
+    title: "Cartridge shelves overflow",
+    body: "Retailers report a glut of cheap cartridges from unnamed studios. Publishers begin quietly rejecting anything that isn't a licensed IP." },
+  { id: "lore_83_crash", year: 1983, era: "arcade-home", kind: "market-crash",
+    title: "The Great Console Crash",
+    body: "A wave of shovelware collapses retailer confidence. Home-console shelves sit empty for the rest of the year; only computers and arcades pay out.",
+    effects: { demandShift: { platformer: 0.7, shooter: 0.7, action: 0.7 } } },
+  { id: "lore_84_dev_zine", year: 1984, era: "arcade-home", kind: "industry",
+    title: "Hobbyist dev magazine launches",
+    body: "'Bit-Wise Monthly' hits newsstands, teaching bedroom coders to publish their own tapes. Piracy soars; so does the talent pool." },
+  { id: "lore_85_nk_fc_revival", year: 1985, era: "8bit-console", kind: "industry",
+    title: "Nakama's licensing lockdown",
+    body: "Nakama's new console ships with a strict third-party licensing seal. Retailers trust the seal; unlicensed studios freeze out.",
+    effects: { demandShift: { platformer: 1.15, action: 1.1 } } },
+  { id: "lore_87_shareware", year: 1987, era: "8bit-console", kind: "industry",
+    title: "The shareware model",
+    body: "PC studios pioneer 'try before you buy' — ship the first episode free, charge for the rest by mail order." },
+  { id: "lore_89_handheld", year: 1989, era: "8bit-console", kind: "tech-breakthrough",
+    title: "Handhelds go mainstream",
+    body: "Battery-powered dot-matrix handhelds are the surprise hit of the year. Puzzle games become blockbuster commuting fodder.",
+    effects: { demandShift: { puzzle: 1.25 } } },
+  { id: "lore_91_console_war", year: 1991, era: "16bit", kind: "industry",
+    title: "The 16-bit console war heats up",
+    body: "Two rivals trade schoolyard insults in TV ads. Mascot platformers dominate every magazine cover." },
+  { id: "lore_93_cd_rom", year: 1993, era: "16bit", kind: "tech-breakthrough",
+    title: "CD-ROM changes everything",
+    body: "Full-motion video and Redbook audio arrive on optical discs. Studios that can't budget for voice actors start to look dated.",
+    effects: { demandShift: { narrative: 1.2, rpg: 1.15 } } },
+  { id: "lore_94_esrb", year: 1994, era: "16bit", kind: "industry",
+    title: "Content rating board formed",
+    body: "After a hearing over a controversial fighting game, the industry self-regulates with age ratings. Retail chains fall in line within months." },
+  { id: "lore_96_polygons", year: 1996, era: "early-3d", kind: "tech-breakthrough",
+    title: "Polygons over sprites",
+    body: "The critical consensus is that 3D is the future. 2D projects get shelved industry-wide, even the good ones.",
+    effects: { demandShift: { platformer: 0.85, shooter: 1.2, racing: 1.2 } } },
+  { id: "lore_98_mmo", year: 1998, era: "early-3d", kind: "industry",
+    title: "First subscription MMO breaks even",
+    body: "A niche persistent-world RPG posts real profit off monthly subs. Every publisher greenlights an 'MMO killer' for 2001.",
+    effects: { demandShift: { rpg: 1.1, "live-service": 1.15 } } },
+  { id: "lore_99_dc_fails", year: 1999, era: "early-3d", kind: "industry",
+    title: "Third-place console withdraws",
+    body: "A beloved but underselling console is pulled from shelves after two years. Its exclusives become collector cult classics overnight." },
+  { id: "lore_02_online_console", year: 2002, era: "early-3d", kind: "tech-breakthrough",
+    title: "Console broadband service launches",
+    body: "The first paid online service ships with a headset and a hard drive. Shooter clans start migrating off PC LAN parties." },
+  { id: "lore_04_steam", year: 2004, era: "early-3d", kind: "industry",
+    title: "PC storefront launches quietly",
+    body: "A required client for a popular shooter turns into a general-purpose store. Nobody notices for eighteen months; then everyone does.",
+    effects: { demandShift: { strategy: 1.1, rpg: 1.05 } } },
+  { id: "lore_06_achievements", year: 2006, era: "hd-online", kind: "industry",
+    title: "The rise of achievements",
+    body: "A single console generation makes 'gamerscore' a status symbol. Every launch checklist now includes achievement plumbing." },
+  { id: "lore_07_smartphone", year: 2007, era: "hd-online", kind: "tech-breakthrough",
+    title: "Touchscreen smartphone launches",
+    body: "The first mass-market touchscreen phone doesn't have a game store — yet. But developers are already prototyping.",
+    effects: { demandShift: { puzzle: 1.1 } } },
+  { id: "lore_08_appstore", year: 2008, era: "hd-online", kind: "industry",
+    title: "A phone gets an app store",
+    body: "$0.99 puzzle games become a legitimate business overnight. Investors start ignoring calls from console studios.",
+    effects: { demandShift: { puzzle: 1.3, sim: 1.15, narrative: 0.9 } } },
+  { id: "lore_09_kickstarter", year: 2009, era: "mobile-rise", kind: "industry",
+    title: "Crowdfunding platform launches",
+    body: "For the first time, indie devs can raise a budget without a publisher. The pitch trailer becomes a discipline unto itself." },
+  { id: "lore_11_twitch", year: 2011, era: "mobile-rise", kind: "industry",
+    title: "Live game streaming takes off",
+    body: "A general-purpose broadcast platform pivots to games only. Suddenly, marketing budgets follow the top streamers." },
+  { id: "lore_12_ftp", year: 2012, era: "mobile-rise", kind: "industry",
+    title: "Free-to-play conquers PC",
+    body: "A former subscription MMO drops its price to zero and prints money on cosmetics. The industry business model changes for good.",
+    effects: { demandShift: { "live-service": 1.3, rpg: 0.95 } } },
+  { id: "lore_14_early_access", year: 2014, era: "live-service", kind: "industry",
+    title: "Early Access becomes the norm",
+    body: "Selling unfinished games to funded playtesters is now a standard PC business model. Some ship; some never do." },
+  { id: "lore_15_lootbox_backlash", year: 2015, era: "live-service", kind: "industry",
+    title: "The loot-box backlash begins",
+    body: "Two AAA launches ship with aggressive monetization and eat months of bad press. Regulators in three countries open inquiries.",
+    effects: { demandShift: { "live-service": 0.9 } } },
+  { id: "lore_16_vr_hype", year: 2016, era: "live-service", kind: "tech-breakthrough",
+    title: "VR ships to consumers",
+    body: "Three headsets arrive within eight months of each other. Sales are modest; the tech-press coverage is enormous." },
+  { id: "lore_17_battle_royale", year: 2017, era: "live-service", kind: "industry",
+    title: "Battle royale explodes",
+    body: "A hundred-player last-standing shooter racks up thirty million players in months. Every publisher greenlights a knock-off.",
+    effects: { demandShift: { shooter: 1.3, "live-service": 1.2 } } },
+  { id: "lore_20_pandemic", year: 2020, era: "streaming", kind: "industry",
+    title: "The lockdown gaming boom",
+    body: "A global stay-at-home order sends unit sales sharply upward across every genre — but delays every project by six months.",
+    effects: { demandShift: { sim: 1.2, "live-service": 1.15, narrative: 1.1 } } },
+  { id: "lore_21_unions", year: 2021, era: "streaming", kind: "industry",
+    title: "First AAA studio unionizes",
+    body: "A QA team at a major publisher successfully forms a union. Others follow within twelve months. Salary bands rise across the industry." },
+  { id: "lore_22_gpt", year: 2022, era: "streaming", kind: "tech-breakthrough",
+    title: "Generative AI goes mainstream",
+    body: "A conversational AI product hits 100 million users in two months. Art directors panic; concept artists panic more." },
+  { id: "lore_23_layoffs", year: 2023, era: "ai-tools", kind: "industry",
+    title: "The great industry contraction",
+    body: "Ten thousand game-industry jobs vanish in a single quarter. Boutique studios spring up in the vacuum.",
+    effects: { reputationShift: -1 } },
+  { id: "lore_25_ai_tools", year: 2025, era: "ai-tools", kind: "tech-breakthrough",
+    title: "AI-assisted pipelines are standard",
+    body: "Publishers now assume every studio uses generative tooling. Small teams ship at scopes previously reserved for AAA.",
+    effects: { demandShift: { sim: 1.15, narrative: 1.1 } } },
+  { id: "lore_27_regulation", year: 2027, era: "ai-tools", kind: "industry",
+    title: "AI content disclosure laws pass",
+    body: "Two major markets require storefront labels for AI-generated assets. Some studios market it as a feature; others hide it." },
+];
+
+// ================================================================================================
+// Handcrafted studios — canonical rivals with founding years, archetypes, and quality ceilings.
+// ------------------------------------------------------------------------------------------------
+// These spawn at their `foundedYear` (or at game start if the year has already passed).
+// `qualityCeiling` is the ABSOLUTE max review score this studio can ever ship — no rival is
+// ever allowed a truly great game. The BEST-in-world handcrafted AAA still tops out at 82.
+// ================================================================================================
+
+export interface HandcraftedStudioDef {
+  id: string;
+  name: string;
+  foundedYear: number;
+  archetype: import("./types").AIStudioArchetype;
+  tier: import("./types").StudioTier;
+  reputation: number;      // starting rep
+  staffCount: number;
+  cash: number;
+  prefersGenre: Genre;
+  qualityCeiling: number;  // hard review cap, 40..82
+  blurb: string;
+}
+
+export const HANDCRAFTED_STUDIOS: HandcraftedStudioDef[] = [
+  // arcade-home era veterans
+  { id: "hc_quartz",       name: "Quartz Forge",          foundedYear: 1979, archetype: "arcade-veteran",  tier: "indie", reputation: 42, staffCount: 6, cash: 180_000, prefersGenre: "action",     qualityCeiling: 72, blurb: "Founded in a Brighton arcade — still ships tight, mean little games." },
+  { id: "hc_bonefire",     name: "Bonefire Games",        foundedYear: 1981, archetype: "bedroom-coder",   tier: "indie", reputation: 22, staffCount: 3, cash: 40_000,  prefersGenre: "platformer", qualityCeiling: 65, blurb: "Two brothers, one Sinclair, endless ambition." },
+  { id: "hc_saltcircle",   name: "Salt Circle Games",     foundedYear: 1983, archetype: "boutique-indie",  tier: "indie", reputation: 30, staffCount: 4, cash: 80_000,  prefersGenre: "puzzle",     qualityCeiling: 70, blurb: "Cult puzzle designers — critics love them; retailers don't." },
+  // 8bit-console
+  { id: "hc_lantern_east", name: "Lantern East",          foundedYear: 1986, archetype: "cartridge-house", tier: "aa",    reputation: 48, staffCount: 14, cash: 600_000, prefersGenre: "rpg",        qualityCeiling: 78, blurb: "Kyoto-based cartridge shop, quietly building the era's best JRPGs." },
+  { id: "hc_pale_anvil",   name: "Pale Anvil",            foundedYear: 1987, archetype: "cartridge-house", tier: "indie", reputation: 32, staffCount: 8, cash: 220_000, prefersGenre: "action",     qualityCeiling: 72, blurb: "Sword-and-sorcery action platformers with punishing difficulty." },
+  // 16bit
+  { id: "hc_bristlecone",  name: "Bristlecone Works",     foundedYear: 1991, archetype: "aa-workhorse",    tier: "aa",    reputation: 55, staffCount: 22, cash: 1_400_000, prefersGenre: "strategy",  qualityCeiling: 80, blurb: "German strategy studio. Nothing they make is bad; nothing is thrilling." },
+  { id: "hc_driftwood",    name: "Driftwood Logic",       foundedYear: 1992, archetype: "boutique-indie",  tier: "indie", reputation: 35, staffCount: 6, cash: 150_000, prefersGenre: "sim",        qualityCeiling: 74, blurb: "One long-suffering designer, one accountant, thirty years of oddball sims." },
+  // early-3d
+  { id: "hc_hollow_atlas", name: "Hollow Atlas",          foundedYear: 1997, archetype: "cd-pioneer",      tier: "aa",    reputation: 60, staffCount: 34, cash: 3_200_000, prefersGenre: "narrative", qualityCeiling: 82, blurb: "Prestige narrative studio. Their best games are quoted by journalists for decades." },
+  { id: "hc_mossback",     name: "Mossback Studio",       foundedYear: 1998, archetype: "middleware-shop", tier: "aa",    reputation: 50, staffCount: 40, cash: 2_100_000, prefersGenre: "shooter",   qualityCeiling: 78, blurb: "Their engine ships more games than they do." },
+  // hd-online
+  { id: "hc_tinkettle",    name: "Tin Kettle Interactive",foundedYear: 2005, archetype: "aaa-blockbuster", tier: "aaa",   reputation: 70, staffCount: 180, cash: 18_000_000, prefersGenre: "shooter", qualityCeiling: 82, blurb: "AAA workhorse. Reliable holiday-quarter releases; never innovates." },
+  { id: "hc_neonpulpit",   name: "Neon Pulpit",           foundedYear: 2007, archetype: "prestige-narrative", tier: "aa", reputation: 58, staffCount: 26, cash: 2_600_000, prefersGenre: "horror",     qualityCeiling: 80, blurb: "Genre-bending horror auteurs. Divisive but always talked about." },
+  // mobile-rise
+  { id: "hc_opensky",      name: "Open Sky Arcade",       foundedYear: 2010, archetype: "mobile-mill",     tier: "aa",    reputation: 40, staffCount: 55, cash: 4_800_000, prefersGenre: "puzzle",    qualityCeiling: 72, blurb: "Match-3 factory. Their revenue would embarrass most console studios." },
+  { id: "hc_waxcylinder",  name: "Wax Cylinder Studio",   foundedYear: 2012, archetype: "boutique-indie",  tier: "indie", reputation: 44, staffCount: 5, cash: 220_000, prefersGenre: "narrative",  qualityCeiling: 78, blurb: "Two designers, one composer, and a Patreon." },
+  // live-service
+  { id: "hc_riverbend",    name: "Riverbend Interactive", foundedYear: 2016, archetype: "live-service-op", tier: "aaa",   reputation: 62, staffCount: 220, cash: 22_000_000, prefersGenre: "live-service", qualityCeiling: 78, blurb: "Runs one perpetual shooter. It is the whole business." },
+  { id: "hc_ironfern",     name: "Iron Fern",             foundedYear: 2018, archetype: "vr-experimenter", tier: "indie", reputation: 38, staffCount: 12, cash: 900_000, prefersGenre: "action",     qualityCeiling: 74, blurb: "Every project is 'the VR game that proves VR'. They keep almost being right." },
+  // streaming / ai-tools
+  { id: "hc_meridian_ns",  name: "Meridian Northstar",    foundedYear: 2020, archetype: "aa-workhorse",    tier: "aa",    reputation: 52, staffCount: 60, cash: 5_500_000, prefersGenre: "rpg",       qualityCeiling: 80, blurb: "Ex-AAA leads who wanted to make one specific thing, well." },
+  { id: "hc_prompt_and_co",name: "Prompt & Co.",          foundedYear: 2024, archetype: "ai-native",       tier: "indie", reputation: 30, staffCount: 4, cash: 350_000, prefersGenre: "sim",        qualityCeiling: 68, blurb: "Six-person studio shipping at the scope of thirty. The seams show." },
+];
+
+// ================================================================================================
+// Era-flavored procedural studio name parts.
+// Purpose: fresh procedural studios sound like their era (garage-era, mobile-era, ai-era).
+// ================================================================================================
+
+const ERA_STUDIO_PARTS: Record<TechEra, { prefix: string[]; suffix: string[] }> = {
+  "arcade-home":   { prefix: ["Bit","Byte","Cathode","Pixel","Beam","Neon","Static","Coin","Ram","Vector"],
+                     suffix: ["Arcade","Systems","Software","Amusements","Tapes","Bytes","Circuit","Micro","Coin-Op","Works"] },
+  "8bit-console":  { prefix: ["Sprite","Chip","Cartridge","Iron","Sunset","Verdant","Copper","Salt","Lantern","Fable"],
+                     suffix: ["Interactive","House","Cartridge Co","Games","Studio","Foundry","Works","Collective","Softworks","Amusements"] },
+  "16bit":         { prefix: ["Crimson","Cobalt","Northern","Emerald","Twilight","Falcon","Prism","Onyx","Autumn","Hollow"],
+                     suffix: ["Interactive","Softworks","Studios","Games","Foundry","Entertainment","Digital","Media","Team","Labs"] },
+  "early-3d":      { prefix: ["Polygon","Vector","Quantum","Fusion","Chrome","Vertex","Nebula","Crystal","Titan","Fractal"],
+                     suffix: ["Interactive","Digital","Entertainment","Studios","Games","3D","Labs","Media","Softworks","Productions"] },
+  "hd-online":     { prefix: ["Skyline","Anchor","Vanguard","Horizon","Bright","Steel","Uplink","Broadband","Signal","Beacon"],
+                     suffix: ["Games","Entertainment","Interactive","Digital","Studios","Media","Labs","Productions","Group","Network"] },
+  "mobile-rise":   { prefix: ["Pocket","Tap","Swipe","Little","Free","Sunny","Casual","Bright","Coffee","Commuter"],
+                     suffix: ["Mobile","Apps","Games","Studio","Labs","Free","Digital","Games Co","Interactive","Play"] },
+  "live-service":  { prefix: ["Perpetual","Uplink","Signal","Season","Ranked","Meta","Twitch","Cloud","Endless","Loop"],
+                     suffix: ["Games","Live","Interactive","Online","Studio","Network","Labs","Digital","Entertainment","Ops"] },
+  "streaming":     { prefix: ["Cloud","Halo","Bloom","Stream","Nova","Astra","Vivid","Cascade","Kilobase","Aurora"],
+                     suffix: ["Interactive","Games","Studios","Digital","Labs","Media","Works","Ventures","Productions","Play"] },
+  "ai-tools":      { prefix: ["Prompt","Latent","Neural","Vector","Token","Cortex","Synth","Loom","Whisper","Trace"],
+                     suffix: ["Labs","AI","Games","Studio","Works","Interactive","Systems","Group","Collective","Ventures"] },
+};
+
+export function generateEraStudioName(rng: import("./rng").RngCtx, era: TechEra): string {
+  const parts = ERA_STUDIO_PARTS[era] ?? ERA_STUDIO_PARTS["16bit"];
+  return `${rng.pick(parts.prefix)} ${rng.pick(parts.suffix)}`;
+}
+
+// Quality ceiling range by archetype — procedural studios pick from these bands so
+// no rival ever ships a "truly great" game. Absolute world ceiling is 82.
+export const ARCHETYPE_QUALITY_CEILING: Record<import("./types").AIStudioArchetype, [number, number]> = {
+  "bedroom-coder":     [55, 66],
+  "arcade-veteran":    [62, 72],
+  "cartridge-house":   [66, 76],
+  "cd-pioneer":        [70, 80],
+  "boutique-indie":    [64, 76],
+  "middleware-shop":   [64, 76],
+  "aa-workhorse":      [70, 80],
+  "aaa-blockbuster":   [72, 82],
+  "mobile-mill":       [58, 72],
+  "live-service-op":   [66, 78],
+  "prestige-narrative":[70, 80],
+  "vr-experimenter":   [62, 74],
+  "ai-native":         [60, 72],
+};
+
+export const ARCHETYPE_PREFERRED_GENRES: Record<import("./types").AIStudioArchetype, Genre[]> = {
+  "bedroom-coder":     ["platformer","puzzle","action"],
+  "arcade-veteran":    ["action","shooter","racing"],
+  "cartridge-house":   ["rpg","platformer","action"],
+  "cd-pioneer":        ["narrative","rpg","horror"],
+  "boutique-indie":    ["puzzle","narrative","sim","platformer"],
+  "middleware-shop":   ["shooter","sim","strategy"],
+  "aa-workhorse":      ["rpg","strategy","sim","action"],
+  "aaa-blockbuster":   ["shooter","action","sports","racing"],
+  "mobile-mill":       ["puzzle","sim","live-service"],
+  "live-service-op":   ["live-service","shooter","sports"],
+  "prestige-narrative":["narrative","horror","rpg"],
+  "vr-experimenter":   ["action","horror","sim"],
+  "ai-native":         ["sim","narrative","strategy"],
+};
+
+// Era → plausible archetypes for procedural studio births.
+export const ERA_PROC_ARCHETYPES: Record<TechEra, import("./types").AIStudioArchetype[]> = {
+  "arcade-home":   ["bedroom-coder","arcade-veteran"],
+  "8bit-console":  ["bedroom-coder","cartridge-house","boutique-indie"],
+  "16bit":         ["cartridge-house","boutique-indie","aa-workhorse"],
+  "early-3d":      ["cd-pioneer","boutique-indie","aa-workhorse","middleware-shop"],
+  "hd-online":     ["aa-workhorse","aaa-blockbuster","boutique-indie","prestige-narrative"],
+  "mobile-rise":   ["mobile-mill","boutique-indie","aa-workhorse","prestige-narrative"],
+  "live-service":  ["live-service-op","mobile-mill","aaa-blockbuster","vr-experimenter","boutique-indie"],
+  "streaming":     ["live-service-op","aaa-blockbuster","prestige-narrative","vr-experimenter","boutique-indie"],
+  "ai-tools":      ["ai-native","boutique-indie","prestige-narrative","live-service-op"],
+};
+
+export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number, era: TechEra): import("./types").AIStudio {
+  const archetypes = ERA_PROC_ARCHETYPES[era] ?? ERA_PROC_ARCHETYPES["16bit"];
+  const archetype = rng.pick(archetypes);
+  const [ceilLo, ceilHi] = ARCHETYPE_QUALITY_CEILING[archetype];
+  const genres = ARCHETYPE_PREFERRED_GENRES[archetype];
+  const tier: import("./types").StudioTier =
+    archetype === "aaa-blockbuster" ? (rng.chance(0.7) ? "aaa" : "aa") :
+    archetype === "aa-workhorse" || archetype === "live-service-op" || archetype === "mobile-mill" ? "aa" :
+    "indie";
+  const rep = rng.int(tier === "aaa" ? 45 : tier === "aa" ? 30 : 12, tier === "aaa" ? 68 : tier === "aa" ? 55 : 40);
+  return {
+    id: uid("ai"),
+    name: generateEraStudioName(rng, era),
+    tier,
+    reputation: rep,
+    cash: rng.int(tier === "aaa" ? 3_000_000 : tier === "aa" ? 600_000 : 40_000,
+                  tier === "aaa" ? 20_000_000 : tier === "aa" ? 4_000_000 : 300_000),
+    staffCount: rng.int(tier === "aaa" ? 60 : tier === "aa" ? 15 : 2,
+                        tier === "aaa" ? 220 : tier === "aa" ? 55 : 10),
+    activeProjectId: null,
+    prefersGenre: rng.pick(genres),
+    alive: true,
+    foundedWeek: week,
+    archetype,
+    qualityCeiling: rng.int(ceilLo, ceilHi),
+  } as import("./types").AIStudio;
+}
+
+export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): import("./types").AIStudio {
+  return {
+    id: uid("ai"),
+    name: def.name,
+    tier: def.tier,
+    reputation: def.reputation,
+    cash: def.cash,
+    staffCount: def.staffCount,
+    activeProjectId: null,
+    prefersGenre: def.prefersGenre,
+    alive: true,
+    foundedWeek: week,
+    archetype: def.archetype,
+    qualityCeiling: def.qualityCeiling,
+    handcraftedId: def.id,
   };
 }
