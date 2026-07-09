@@ -881,7 +881,7 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
     "indie";
   const rep = rng.int(tier === "aaa" ? 45 : tier === "aa" ? 30 : 12, tier === "aaa" ? 68 : tier === "aa" ? 55 : 40);
   return {
-    id: import("./rng").then ? "" : "", // placeholder replaced below
+    id: uid("ai"),
     name: generateEraStudioName(rng, era),
     tier,
     reputation: rep,
@@ -900,7 +900,7 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
 
 export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): import("./types").AIStudio {
   return {
-    id: "",
+    id: uid("ai"),
     name: def.name,
     tier: def.tier,
     reputation: def.reputation,
