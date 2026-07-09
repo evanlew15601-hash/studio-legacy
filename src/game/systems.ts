@@ -1315,22 +1315,28 @@ export function industryMilestoneSystem(s: GameState, _ctx: SysCtx) {
     s.log.unshift({ week: s.week, kind: "era", text: `Hardware: ${c.manufacturer} launches the ${c.name}.` });
   }
 
-  // 1983 video game crash flavor event
-  if (era === "arcade-home" && year === 1983 && !s.worldEvents.some(w => w.id === "we_crash83")) {
+  // Scripted world-lore beats — the actual story of the industry, year by year.
+  // Each fires once (idempotent on id) on/after its historical year.
+  for (const lore of WORLD_LORE_EVENTS) {
+    if (year < lore.year) continue;
+    if (s.worldEvents.some(w => w.id === lore.id)) continue;
     s.worldEvents.unshift({
-      id: "we_crash83",
-      week: s.week,
-      year,
-      kind: "market-crash",
-      era,
-      title: "The Great Console Crash",
-      body: "A flood of low-quality cartridges has crushed retailer confidence. The home console market is in freefall — only home computers and arcades are paying out this year.",
+      id: lore.id, week: s.week, year: lore.year, kind: lore.kind, era: lore.era,
+      title: lore.title, body: lore.body,
     });
-    s.log.unshift({ week: s.week, kind: "event", text: "The Great Console Crash rattles the industry." });
-    for (const g of GENRES) s.market.genreDemand[g] = clamp(s.market.genreDemand[g] * 0.8, 0.5, 1.8);
+    s.log.unshift({ week: s.week, kind: "event", text: lore.title });
+    if (lore.effects?.demandShift) {
+      for (const [g, mult] of Object.entries(lore.effects.demandShift)) {
+        const key = g as Genre;
+        s.market.genreDemand[key] = clamp(s.market.genreDemand[key] * (mult as number), 0.4, 2.0);
+      }
+    }
+    if (lore.effects?.reputationShift) {
+      s.player.reputation = clamp(s.player.reputation + lore.effects.reputationShift, 0, 100);
+    }
   }
 
-  if (s.worldEvents.length > 80) s.worldEvents.length = 80;
+  if (s.worldEvents.length > 120) s.worldEvents.length = 120;
 }
 
 // ---------- 15. Charts + awards system ----------
