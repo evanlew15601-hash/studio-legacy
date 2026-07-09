@@ -752,7 +752,15 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
       ? s.player.reputation
       : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
     const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
-    p.reviewScore = clamp(Math.round(projected + ctx.rng.gauss(0, noiseSigma)), 1, 100);
+    let finalScore = Math.round(projected + ctx.rng.gauss(0, noiseSigma));
+    // Hard quality ceiling for AI studios — no rival ever ships a *truly great* game.
+    // Handcrafted studios have their own ceiling; procedural fall back to 75.
+    if (p.ownerStudioId !== s.player.id) {
+      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
+      const ceiling = ai?.qualityCeiling ?? 75;
+      if (finalScore > ceiling) finalScore = ceiling - ctx.rng.int(0, 2);
+    }
+    p.reviewScore = clamp(finalScore, 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
 
 
