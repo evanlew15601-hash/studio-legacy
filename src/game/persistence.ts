@@ -1,5 +1,6 @@
 // Save/load with versioned migrations.
 import { GameState } from "./types";
+import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY } from "./data";
 
 const KEY = "gdsim:save";
 export const CURRENT_SCHEMA = 13;
