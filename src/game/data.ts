@@ -823,22 +823,58 @@ export function generateEraStudioName(rng: import("./rng").RngCtx, era: TechEra)
   return `${rng.pick(parts.prefix)} ${rng.pick(parts.suffix)}`;
 }
 
-// Quality ceiling range by archetype — procedural studios pick from these bands so
-// no rival ever ships a "truly great" game. Absolute world ceiling is 82.
+// Quality bands by archetype — spread is intentionally WIDE so competitors ship a real range,
+// from genuine shovelware to prestige-tier hits. The world ceiling is 82 (only the player breaks it).
+// Floor = plausible bad-day review; Ceiling = plausible best-day review.
 export const ARCHETYPE_QUALITY_CEILING: Record<import("./types").AIStudioArchetype, [number, number]> = {
-  "bedroom-coder":     [55, 66],
-  "arcade-veteran":    [62, 72],
-  "cartridge-house":   [66, 76],
-  "cd-pioneer":        [70, 80],
-  "boutique-indie":    [64, 76],
-  "middleware-shop":   [64, 76],
-  "aa-workhorse":      [70, 80],
-  "aaa-blockbuster":   [72, 82],
-  "mobile-mill":       [58, 72],
-  "live-service-op":   [66, 78],
-  "prestige-narrative":[70, 80],
-  "vr-experimenter":   [62, 74],
-  "ai-native":         [60, 72],
+  "bedroom-coder":     [48, 66],
+  "arcade-veteran":    [58, 74],
+  "cartridge-house":   [64, 78],
+  "cd-pioneer":        [68, 80],
+  "boutique-indie":    [60, 78],
+  "middleware-shop":   [60, 76],
+  "aa-workhorse":      [66, 80],
+  "aaa-blockbuster":   [70, 82],
+  "mobile-mill":       [50, 70],
+  "live-service-op":   [58, 78],
+  "prestige-narrative":[72, 82],
+  "vr-experimenter":   [56, 74],
+  "ai-native":         [52, 70],
+};
+
+// Bad-day floor by archetype. Studios with low floors ship genuine duds sometimes.
+export const ARCHETYPE_QUALITY_FLOOR: Record<import("./types").AIStudioArchetype, [number, number]> = {
+  "bedroom-coder":     [15, 30],
+  "arcade-veteran":    [28, 42],
+  "cartridge-house":   [34, 48],
+  "cd-pioneer":        [42, 56],
+  "boutique-indie":    [30, 48],
+  "middleware-shop":   [32, 48],
+  "aa-workhorse":      [42, 56],
+  "aaa-blockbuster":   [48, 62],
+  "mobile-mill":       [12, 28],   // shovelware factories: real duds
+  "live-service-op":   [26, 44],
+  "prestige-narrative":[52, 66],   // rarely bad, but divisive
+  "vr-experimenter":   [22, 40],
+  "ai-native":         [14, 32],   // slop pipeline: floor is very low
+};
+
+// Consistency 0..1 — how tightly this studio's reviews cluster around their skill level.
+// High = predictable prestige; low = every game is a gamble.
+export const ARCHETYPE_CONSISTENCY: Record<import("./types").AIStudioArchetype, number> = {
+  "bedroom-coder":     0.25,
+  "arcade-veteran":    0.55,
+  "cartridge-house":   0.60,
+  "cd-pioneer":        0.65,
+  "boutique-indie":    0.45,
+  "middleware-shop":   0.70,
+  "aa-workhorse":      0.75,
+  "aaa-blockbuster":   0.70,
+  "mobile-mill":       0.35,
+  "live-service-op":   0.55,
+  "prestige-narrative":0.72,
+  "vr-experimenter":   0.35,
+  "ai-native":         0.25,
 };
 
 export const ARCHETYPE_PREFERRED_GENRES: Record<import("./types").AIStudioArchetype, Genre[]> = {
