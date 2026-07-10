@@ -736,14 +736,24 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     if (p.ownerStudioId === s.player.id) {
       projected = projectedReviewScore(s, p) ?? 60;
     } else {
-      // AI studios: reputation/tier-driven baseline so established rivals
-      // ship competitive games. Their internal stage quality is a noisy
-      // approximation, so we anchor on the studio profile.
+      // AI studios: reviews sit somewhere between the studio's quality FLOOR and CEILING.
+      // Reputation biases position within the band; era-genre fit shifts it; a per-project
+      // effort roll scaled by (1 - consistency) creates real variety — some rivals ship duds,
+      // some ship near-great games, most land somewhere in between.
       const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
-      const tierBonus = ai?.tier === "aaa" ? 14 : ai?.tier === "aa" ? 8 : ai?.tier === "indie" ? 2 : 0;
-      const repAnchor = 42 + (ai?.reputation ?? 30) * 0.45; // rep 30 -> 55, rep 80 -> 78
+      const floor = ai?.qualityFloor ?? 35;
+      const ceiling = ai?.qualityCeiling ?? 75;
+      const consistency = ai?.consistency ?? 0.5;
+      const rep = ai?.reputation ?? 30;
       const eraBias = ((ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {})[p.genre] ?? 1);
-      projected = repAnchor + tierBonus + (eraBias - 1) * 8;
+      // Base position in band from reputation (0..1).
+      const repPos = clamp(0.15 + (rep / 100) * 0.75, 0.1, 0.95);
+      // Era-fit shift: strong fit +0.18, poor fit -0.18.
+      const eraShift = (eraBias - 1) * 0.4;
+      // Per-project effort roll — the "did they cook this time?" gaussian.
+      const effortRoll = ctx.rng.gauss(0, 0.35) * (1 - consistency);
+      const pos = clamp(repPos + eraShift + effortRoll, 0, 1);
+      projected = floor + pos * (ceiling - floor);
     }
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
@@ -751,10 +761,9 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     const repFactor = p.ownerStudioId === s.player.id
       ? s.player.reputation
       : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
-    const noiseSigma = 9 - Math.min(5, repFactor / 20); // 9 → 4
+    const noiseSigma = 7 - Math.min(4, repFactor / 25); // 7 → 3
     let finalScore = Math.round(projected + ctx.rng.gauss(0, noiseSigma));
     // Hard quality ceiling for AI studios — no rival ever ships a *truly great* game.
-    // Handcrafted studios have their own ceiling; procedural fall back to 75.
     if (p.ownerStudioId !== s.player.id) {
       const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
       const ceiling = ai?.qualityCeiling ?? 75;

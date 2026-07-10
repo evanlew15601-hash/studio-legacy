@@ -1,6 +1,8 @@
 import type { Genre, IdentityTag, StudioOrigin, TechEra, Discipline, FeatureDef, ScopeTier, Platform, Engine } from "./types";
 import { uid, type RngCtx } from "./rng";
 
+function clamp(v: number, lo: number, hi: number) { return Math.max(lo, Math.min(hi, v)); }
+
 export const FIRST_NAMES = [
   "Alex","Sam","Jordan","Riley","Casey","Morgan","Taylor","Jamie","Devon","Reese",
   "Quinn","Avery","Skyler","Rowan","Sage","Drew","Hayden","Parker","Kai","Noa",
@@ -823,22 +825,58 @@ export function generateEraStudioName(rng: import("./rng").RngCtx, era: TechEra)
   return `${rng.pick(parts.prefix)} ${rng.pick(parts.suffix)}`;
 }
 
-// Quality ceiling range by archetype — procedural studios pick from these bands so
-// no rival ever ships a "truly great" game. Absolute world ceiling is 82.
+// Quality bands by archetype — spread is intentionally WIDE so competitors ship a real range,
+// from genuine shovelware to prestige-tier hits. The world ceiling is 82 (only the player breaks it).
+// Floor = plausible bad-day review; Ceiling = plausible best-day review.
 export const ARCHETYPE_QUALITY_CEILING: Record<import("./types").AIStudioArchetype, [number, number]> = {
-  "bedroom-coder":     [55, 66],
-  "arcade-veteran":    [62, 72],
-  "cartridge-house":   [66, 76],
-  "cd-pioneer":        [70, 80],
-  "boutique-indie":    [64, 76],
-  "middleware-shop":   [64, 76],
-  "aa-workhorse":      [70, 80],
-  "aaa-blockbuster":   [72, 82],
-  "mobile-mill":       [58, 72],
-  "live-service-op":   [66, 78],
-  "prestige-narrative":[70, 80],
-  "vr-experimenter":   [62, 74],
-  "ai-native":         [60, 72],
+  "bedroom-coder":     [48, 66],
+  "arcade-veteran":    [58, 74],
+  "cartridge-house":   [64, 78],
+  "cd-pioneer":        [68, 80],
+  "boutique-indie":    [60, 78],
+  "middleware-shop":   [60, 76],
+  "aa-workhorse":      [66, 80],
+  "aaa-blockbuster":   [70, 82],
+  "mobile-mill":       [50, 70],
+  "live-service-op":   [58, 78],
+  "prestige-narrative":[72, 82],
+  "vr-experimenter":   [56, 74],
+  "ai-native":         [52, 70],
+};
+
+// Bad-day floor by archetype. Studios with low floors ship genuine duds sometimes.
+export const ARCHETYPE_QUALITY_FLOOR: Record<import("./types").AIStudioArchetype, [number, number]> = {
+  "bedroom-coder":     [15, 30],
+  "arcade-veteran":    [28, 42],
+  "cartridge-house":   [34, 48],
+  "cd-pioneer":        [42, 56],
+  "boutique-indie":    [30, 48],
+  "middleware-shop":   [32, 48],
+  "aa-workhorse":      [42, 56],
+  "aaa-blockbuster":   [48, 62],
+  "mobile-mill":       [12, 28],   // shovelware factories: real duds
+  "live-service-op":   [26, 44],
+  "prestige-narrative":[52, 66],   // rarely bad, but divisive
+  "vr-experimenter":   [22, 40],
+  "ai-native":         [14, 32],   // slop pipeline: floor is very low
+};
+
+// Consistency 0..1 — how tightly this studio's reviews cluster around their skill level.
+// High = predictable prestige; low = every game is a gamble.
+export const ARCHETYPE_CONSISTENCY: Record<import("./types").AIStudioArchetype, number> = {
+  "bedroom-coder":     0.25,
+  "arcade-veteran":    0.55,
+  "cartridge-house":   0.60,
+  "cd-pioneer":        0.65,
+  "boutique-indie":    0.45,
+  "middleware-shop":   0.70,
+  "aa-workhorse":      0.75,
+  "aaa-blockbuster":   0.70,
+  "mobile-mill":       0.35,
+  "live-service-op":   0.55,
+  "prestige-narrative":0.72,
+  "vr-experimenter":   0.35,
+  "ai-native":         0.25,
 };
 
 export const ARCHETYPE_PREFERRED_GENRES: Record<import("./types").AIStudioArchetype, Genre[]> = {
@@ -874,6 +912,8 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
   const archetypes = ERA_PROC_ARCHETYPES[era] ?? ERA_PROC_ARCHETYPES["16bit"];
   const archetype = rng.pick(archetypes);
   const [ceilLo, ceilHi] = ARCHETYPE_QUALITY_CEILING[archetype];
+  const [floorLo, floorHi] = ARCHETYPE_QUALITY_FLOOR[archetype];
+  const consistency = clamp(ARCHETYPE_CONSISTENCY[archetype] + rng.gauss(0, 0.08), 0.15, 0.9);
   const genres = ARCHETYPE_PREFERRED_GENRES[archetype];
   const tier: import("./types").StudioTier =
     archetype === "aaa-blockbuster" ? (rng.chance(0.7) ? "aaa" : "aa") :
@@ -895,10 +935,16 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
     foundedWeek: week,
     archetype,
     qualityCeiling: rng.int(ceilLo, ceilHi),
+    qualityFloor: rng.int(floorLo, floorHi),
+    consistency,
   } as import("./types").AIStudio;
 }
 
 export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): import("./types").AIStudio {
+  const [floorLo, floorHi] = ARCHETYPE_QUALITY_FLOOR[def.archetype];
+  // Handcrafted studios: floor sits mid-band, consistency is a touch higher (they're "known quantities").
+  const floor = Math.round((floorLo + floorHi) / 2);
+  const consistency = clamp(ARCHETYPE_CONSISTENCY[def.archetype] + 0.05, 0.2, 0.9);
   return {
     id: uid("ai"),
     name: def.name,
@@ -912,6 +958,8 @@ export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): 
     foundedWeek: week,
     archetype: def.archetype,
     qualityCeiling: def.qualityCeiling,
+    qualityFloor: floor,
+    consistency,
     handcraftedId: def.id,
   };
 }

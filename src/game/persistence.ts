@@ -1,8 +1,9 @@
 // Save/load with versioned migrations.
 import { GameState } from "./types";
+import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 12;
+export const CURRENT_SCHEMA = 13;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -28,6 +29,22 @@ export function migrate(state: any): GameState {
       }
     }
     state.schemaVersion = 12;
+  }
+  if (state.schemaVersion === 12) {
+    // Backfill qualityFloor + consistency so v12 saves get variety in AI reviews.
+    const floors = ARCHETYPE_QUALITY_FLOOR as Record<string, [number, number]>;
+    const cons = ARCHETYPE_CONSISTENCY as Record<string, number>;
+    for (const ai of state.aiStudios ?? []) {
+      const arch: string = ai.archetype ?? (ai.tier === "aaa" ? "aaa-blockbuster" : ai.tier === "aa" ? "aa-workhorse" : "boutique-indie");
+      if (typeof ai.qualityFloor !== "number") {
+        const band = floors[arch] ?? [30, 45];
+        ai.qualityFloor = Math.round((band[0] + band[1]) / 2);
+      }
+      if (typeof ai.consistency !== "number") {
+        ai.consistency = cons[arch] ?? 0.5;
+      }
+    }
+    state.schemaVersion = 13;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
