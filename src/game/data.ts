@@ -910,6 +910,8 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
   const archetypes = ERA_PROC_ARCHETYPES[era] ?? ERA_PROC_ARCHETYPES["16bit"];
   const archetype = rng.pick(archetypes);
   const [ceilLo, ceilHi] = ARCHETYPE_QUALITY_CEILING[archetype];
+  const [floorLo, floorHi] = ARCHETYPE_QUALITY_FLOOR[archetype];
+  const consistency = clamp(ARCHETYPE_CONSISTENCY[archetype] + rng.gauss(0, 0.08), 0.15, 0.9);
   const genres = ARCHETYPE_PREFERRED_GENRES[archetype];
   const tier: import("./types").StudioTier =
     archetype === "aaa-blockbuster" ? (rng.chance(0.7) ? "aaa" : "aa") :
@@ -931,10 +933,16 @@ export function makeProceduralAIStudio(rng: import("./rng").RngCtx, week: number
     foundedWeek: week,
     archetype,
     qualityCeiling: rng.int(ceilLo, ceilHi),
+    qualityFloor: rng.int(floorLo, floorHi),
+    consistency,
   } as import("./types").AIStudio;
 }
 
 export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): import("./types").AIStudio {
+  const [floorLo, floorHi] = ARCHETYPE_QUALITY_FLOOR[def.archetype];
+  // Handcrafted studios: floor sits mid-band, consistency is a touch higher (they're "known quantities").
+  const floor = Math.round((floorLo + floorHi) / 2);
+  const consistency = clamp(ARCHETYPE_CONSISTENCY[def.archetype] + 0.05, 0.2, 0.9);
   return {
     id: uid("ai"),
     name: def.name,
@@ -948,6 +956,8 @@ export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): 
     foundedWeek: week,
     archetype: def.archetype,
     qualityCeiling: def.qualityCeiling,
+    qualityFloor: floor,
+    consistency,
     handcraftedId: def.id,
   };
 }
