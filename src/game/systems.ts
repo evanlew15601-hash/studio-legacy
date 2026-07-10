@@ -763,12 +763,8 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
       : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.reputation ?? 30);
     const noiseSigma = 7 - Math.min(4, repFactor / 25); // 7 → 3
     let finalScore = Math.round(projected + ctx.rng.gauss(0, noiseSigma));
-    // Hard quality ceiling for AI studios — no rival ever ships a *truly great* game.
-    if (p.ownerStudioId !== s.player.id) {
-      const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
-      const ceiling = ai?.qualityCeiling ?? 75;
-      if (finalScore > ceiling) finalScore = ceiling - ctx.rng.int(0, 2);
-    }
+    // No hard cap on AI review scores — a rival CAN ship a great game if the effort roll,
+    // era-fit, and reputation all line up. Their band still biases them lower on average.
     p.reviewScore = clamp(finalScore, 1, 100);
     log(s, "review", `${p.title} reviewed: ${p.reviewScore}/100${p.bugSeverity.critical >= 1 ? ` — ${Math.round(p.bugSeverity.critical)} critical bug(s) reported` : ""}.`);
 
