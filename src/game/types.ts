@@ -325,7 +325,9 @@ export interface AIStudio {
   alive: boolean;
   foundedWeek: number;
   archetype?: AIStudioArchetype;
-  qualityCeiling?: number;   // hard cap for review scores (default ~75; no rival ever ships a truly great game)
+  qualityCeiling?: number;   // hard cap for review scores; no rival ever ships a truly great game
+  qualityFloor?: number;     // typical worst-case; bad studios can bottom out here
+  consistency?: number;      // 0..1 — how tightly reviews cluster (prestige high, jam-shop low)
   handcraftedId?: string;    // if spawned from HANDCRAFTED_STUDIOS
 }
 
