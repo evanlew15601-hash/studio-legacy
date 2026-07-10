@@ -29,6 +29,21 @@ export function migrate(state: any): GameState {
     }
     state.schemaVersion = 12;
   }
+  if (state.schemaVersion === 12) {
+    // Backfill qualityFloor + consistency so v12 saves get variety in AI reviews.
+    const { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY } = require("./data");
+    for (const ai of state.aiStudios ?? []) {
+      const arch = ai.archetype ?? (ai.tier === "aaa" ? "aaa-blockbuster" : ai.tier === "aa" ? "aa-workhorse" : "boutique-indie");
+      if (typeof ai.qualityFloor !== "number") {
+        const band = ARCHETYPE_QUALITY_FLOOR[arch] ?? [30, 45];
+        ai.qualityFloor = Math.round((band[0] + band[1]) / 2);
+      }
+      if (typeof ai.consistency !== "number") {
+        ai.consistency = ARCHETYPE_CONSISTENCY[arch] ?? 0.5;
+      }
+    }
+    state.schemaVersion = 13;
+  }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
   }
