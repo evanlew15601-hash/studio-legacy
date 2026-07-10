@@ -2,7 +2,7 @@
 import { GameState } from "./types";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 12;
+export const CURRENT_SCHEMA = 13;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
