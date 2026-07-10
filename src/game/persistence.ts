@@ -32,7 +32,7 @@ export function migrate(state: any): GameState {
   }
   if (state.schemaVersion === 12) {
     // Backfill qualityFloor + consistency so v12 saves get variety in AI reviews.
-    const { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY } = require("./data");
+    const _floor = ARCHETYPE_QUALITY_FLOOR, _cons = ARCHETYPE_CONSISTENCY;
     for (const ai of state.aiStudios ?? []) {
       const arch = ai.archetype ?? (ai.tier === "aaa" ? "aaa-blockbuster" : ai.tier === "aa" ? "aa-workhorse" : "boutique-indie");
       if (typeof ai.qualityFloor !== "number") {
