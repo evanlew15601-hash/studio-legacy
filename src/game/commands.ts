@@ -286,7 +286,7 @@ export function setReleasePlan(s: GameState, projectId: string, plan: ReleasePla
   if (plan.preRelease !== prev.preRelease) cost += PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease)?.cost ?? 0;
   if (plan.edition !== prev.edition) cost += EDITION_OPTIONS.find(o => o.id === plan.edition)?.cost ?? 0;
   if (cost > s.player.cash) {
-    s.log.unshift({ week: s.week, kind: "warn", text: `Can't afford the release plan for ${p.title} ($${cost.toLocaleString()}).` });
+    s.log.unshift({ week: s.week, kind: "info", text: `Can't afford the release plan for ${p.title} ($${cost.toLocaleString()}).` });
     return;
   }
   if (cost > 0) {

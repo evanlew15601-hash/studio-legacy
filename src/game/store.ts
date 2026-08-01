@@ -23,6 +23,7 @@ interface Store {
   spendOnMarketing: (projectId: string, amount: number) => void;
   scheduleRelease: (projectId: string, absoluteWeek: number | null) => void;
   setMarketingPlan: (projectId: string, plan: { week: number; amount: number }[]) => void;
+  setReleasePlan: (projectId: string, plan: import("./types").ReleasePlan) => void;
   launchCampaign: (projectId: string, campaignType: any) => void;
   selectPlatforms: (projectId: string, platforms: Platform[]) => void;
   licenseEngine: (templateId: string) => void;
@@ -100,6 +101,7 @@ export const useGame = create<Store>((set, get) => ({
   spendOnMarketing: (id, amount) => set({ state: mutate(get().state, (s) => cmd.spendOnMarketing(s, id, amount)) }),
   scheduleRelease: (id, week) => set({ state: mutate(get().state, (s) => cmd.scheduleRelease(s, id, week)) }),
   setMarketingPlan: (id, plan) => set({ state: mutate(get().state, (s) => cmd.setMarketingPlan(s, id, plan)) }),
+  setReleasePlan: (id, plan) => set({ state: mutate(get().state, (s) => cmd.setReleasePlan(s, id, plan)) }),
   launchCampaign: (id, type) => set({ state: mutate(get().state, (s) => cmd.launchCampaign(s, id, type)) }),
   licenseEngine: (tid) => set({ state: mutate(get().state, (s) => cmd.licenseEngine(s, tid)) }),
   buildProprietaryEngine: (tid, name) => set({ state: mutate(get().state, (s) => cmd.buildProprietaryEngine(s, tid, name)) }),
