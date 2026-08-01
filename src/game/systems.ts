@@ -12,6 +12,7 @@ import {
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
   EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra, CONSOLE_TIMELINE,
   WORLD_LORE_EVENTS, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio,
+  RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, PRICING_OPTIONS, EDITION_OPTIONS, POST_LAUNCH_OPTIONS,
 } from "./data";
 import type { ProjectFeature } from "./types";
 
@@ -143,7 +144,7 @@ export function genProject(rng: RngCtx, week: number, opts: {
     scheduledReleaseWeek: null,
     marketingPlan: [],
     preLaunchHype: 0,
-    campaigns: [],
+    campaigns: [], releasePlan: { channels: [], preRelease: "none", pricing: "standard", edition: "standard", postLaunch: "none" },
     selectedPlatforms,
     bugCount: 0,
     bugSeverity: { minor: 0, major: 0, critical: 0 },
@@ -734,27 +735,37 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
     let projected: number;
     if (p.ownerStudioId === s.player.id) {
-      projected = projectedReviewScore(s, p) ?? 60;
+      projected = (projectedReviewScore(s, p) ?? 60) + releasePlanEffects(p).reviewMod;
     } else {
       // AI studios: reviews sit somewhere between the studio's quality FLOOR and CEILING.
-      // Reputation biases position within the band; era-genre fit shifts it; a per-project
-      // effort roll scaled by (1 - consistency) creates real variety — some rivals ship duds,
-      // some ship near-great games, most land somewhere in between.
+      // The band is wide, and the *position* within it is deliberately high-variance so the
+      // industry produces genuine duds, forgettable filler, solid hits AND masterpieces —
+      // never a permanent cluster around the middle.
       const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
       const floor = ai?.qualityFloor ?? 35;
-      const ceiling = ai?.qualityCeiling ?? 75;
+      const ceiling = ai?.qualityCeiling ?? 85;
       const consistency = ai?.consistency ?? 0.5;
       const rep = ai?.reputation ?? 30;
       const eraBias = ((ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {})[p.genre] ?? 1);
-      // Base position in band from reputation (0..1).
-      const repPos = clamp(0.15 + (rep / 100) * 0.75, 0.1, 0.95);
-      // Era-fit shift: strong fit +0.18, poor fit -0.18.
-      const eraShift = (eraBias - 1) * 0.4;
-      // Per-project effort roll — the "did they cook this time?" gaussian.
-      const effortRoll = ctx.rng.gauss(0, 0.35) * (1 - consistency);
-      const pos = clamp(repPos + eraShift + effortRoll, 0, 1);
+      // Base position in band from reputation — good studios genuinely sit higher in their band.
+      const repPos = clamp(0.22 + (rep / 100) * 0.62, 0.15, 0.9);
+      // Era-fit shift: strong fit pushes up, poor fit drags down.
+      const eraShift = (eraBias - 1) * 0.5;
+      // Scope ambition: bigger swings on bigger bets.
+      const scopeSwing = p.scope === "epic" ? 0.22 : p.scope === "large" ? 0.14 : p.scope === "medium" ? 0.08 : 0.04;
+      // Production roll — sigma is large even for consistent studios, so nobody is predictable.
+      const sigma = 0.16 + 0.45 * (1 - consistency) + scopeSwing;
+      let pos = repPos + eraShift + ctx.rng.gauss(0, sigma);
+      // Fat tails: rare "they cooked" / "development hell" outcomes push to the band edges.
+      const tail = ctx.rng.next();
+      const tailChance = 0.09 + (1 - consistency) * 0.10;
+      if (tail < tailChance) pos = Math.max(pos, 0.82 + ctx.rng.next() * 0.22);       // breakout
+      else if (tail > 1 - tailChance) pos = Math.min(pos, 0.05 + ctx.rng.next() * 0.2); // troubled
+      // Allow slight overshoot past the band edges so scores aren't clipped into a plateau.
+      pos = clamp(pos, -0.12, 1.12);
       projected = floor + pos * (ceiling - floor);
     }
+
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     // Critic noise: wider for unknown studios, tighter for established ones.
@@ -834,6 +845,33 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
 
 // Pure helper used both by salesSystem and by UI to preview a trajectory.
 // Returns expected units for a single week (no RNG).
+
+// ---------- Release plan effects (pre-release / launch / post-launch) ----------
+// Pure: derives the multipliers a player's chosen release strategy applies.
+export function releasePlanEffects(p: Project) {
+  const plan = p.releasePlan;
+  const eff = { marketingReach: 1, reviewMod: 0, priceMult: 1, unitsMult: 1, tailMult: 1, weeklyCost: 0 };
+  if (!plan) return eff;
+  for (const id of plan.channels) {
+    const c = RELEASE_CHANNELS.find(x => x.id === id);
+    if (c) eff.marketingReach += c.reach;
+  }
+  const pre = PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease);
+  if (pre) eff.reviewMod += pre.reviewMod;
+  const price = PRICING_OPTIONS.find(o => o.id === plan.pricing);
+  if (price) { eff.priceMult *= price.priceMult; eff.unitsMult *= price.unitsMult; }
+  const ed = EDITION_OPTIONS.find(o => o.id === plan.edition);
+  if (ed) { eff.priceMult *= ed.priceMult; eff.unitsMult *= ed.unitsMult; }
+  const post = POST_LAUNCH_OPTIONS.find(o => o.id === plan.postLaunch);
+  if (post) {
+    eff.tailMult *= post.tailMult;
+    eff.weeklyCost += post.weeklyCost;
+    // Support programs slowly repair a rocky launch reputation-wise.
+    if (p.weeksSinceLaunch > 8) eff.reviewMod += post.reviewRecovery * 0;
+  }
+  return eff;
+}
+
 export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOverride?: number, marketingOverride?: number): number {
   const review = (p.reviewScore ?? projectedReviewScore(s, p) ?? 60) / 100;
   const demand = (s.market.genreDemand[p.genre] ?? 1);
@@ -842,7 +880,8 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   const marketing = marketingOverride ?? p.marketingSpend;
   const hype = 1 + p.preLaunchHype / 80;
   // Marketing has diminishing returns but a meaningful floor
-  const marketingMult = 1 + Math.log10(1 + marketing / 5000) * 0.55;
+  const rp = releasePlanEffects(p);
+  const marketingMult = (1 + Math.log10(1 + marketing / 5000) * 0.55) * rp.marketingReach;
   const wordOfMouth = 0.6 + review * 0.9; // good reviews extend the tail
   
   // Platform multiplier: sum of install bases weighted by platform fit
@@ -906,7 +945,7 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
     }
     if (competitors > 0) crowding = Math.max(0.55, 1 - competitors * 0.15);
   }
-  return Math.max(0, peak * decay * opening * dlcTailMult * crowding);
+  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult);
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
@@ -920,8 +959,15 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const weekUnits = Math.max(0, Math.round(expected * (0.8 + ctx.rng.next() * 0.4)));
     p.unitsSold += weekUnits;
     weekUnitsTotal += weekUnits;
-    const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+    const planEff = releasePlanEffects(p);
+    const basePrice = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+    const price = basePrice * planEff.priceMult;
     let revenue = weekUnits * price;
+    // Post-launch support programs cost money every week they run.
+    if (planEff.weeklyCost > 0 && p.weeksSinceLaunch <= 52) {
+      s.player.cash -= planEff.weeklyCost;
+      p.budget += planEff.weeklyCost;
+    }
     // Critical bugs drive refunds (worst in opening weeks)
     if (p.bugSeverity.critical > 0 && p.weeksSinceLaunch <= 6) {
       const refundRate = Math.min(0.45, p.bugSeverity.critical * 0.04);

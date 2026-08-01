@@ -826,23 +826,24 @@ export function generateEraStudioName(rng: import("./rng").RngCtx, era: TechEra)
 }
 
 // Quality bands by archetype — spread is intentionally WIDE so competitors ship a real range,
-// from genuine shovelware to prestige-tier hits. The world ceiling is 82 (only the player breaks it).
-// Floor = plausible bad-day review; Ceiling = plausible best-day review.
+// from genuine shovelware to genre-defining hits. There is NO world ceiling: a rival on a great
+// run can out-review the player. Floor = plausible bad-day review; Ceiling = plausible best-day.
 export const ARCHETYPE_QUALITY_CEILING: Record<import("./types").AIStudioArchetype, [number, number]> = {
-  "bedroom-coder":     [48, 66],
-  "arcade-veteran":    [58, 74],
-  "cartridge-house":   [64, 78],
-  "cd-pioneer":        [68, 80],
-  "boutique-indie":    [60, 78],
-  "middleware-shop":   [60, 76],
-  "aa-workhorse":      [66, 80],
-  "aaa-blockbuster":   [70, 82],
-  "mobile-mill":       [50, 70],
-  "live-service-op":   [58, 78],
-  "prestige-narrative":[72, 82],
-  "vr-experimenter":   [56, 74],
-  "ai-native":         [52, 70],
+  "bedroom-coder":     [52, 78],
+  "arcade-veteran":    [62, 84],
+  "cartridge-house":   [68, 88],
+  "cd-pioneer":        [72, 90],
+  "boutique-indie":    [64, 92],
+  "middleware-shop":   [62, 82],
+  "aa-workhorse":      [70, 88],
+  "aaa-blockbuster":   [76, 95],
+  "mobile-mill":       [52, 76],
+  "live-service-op":   [62, 86],
+  "prestige-narrative":[80, 97],
+  "vr-experimenter":   [58, 84],
+  "ai-native":         [54, 78],
 };
+
 
 // Bad-day floor by archetype. Studios with low floors ship genuine duds sometimes.
 export const ARCHETYPE_QUALITY_FLOOR: Record<import("./types").AIStudioArchetype, [number, number]> = {
@@ -962,4 +963,102 @@ export function handcraftedToAIStudio(def: HandcraftedStudioDef, week: number): 
     consistency,
     handcraftedId: def.id,
   };
+}
+
+// ============================================================================
+// Release planning catalog — pre-release, launch and post-launch options.
+// Everything here is era-gated: you can't buy a streamer campaign in 1984, and
+// nobody is pressing demo discs in 2024.
+// ============================================================================
+import type { ReleasePlan, TechEra as _TechEra } from "./types";
+
+export interface ReleaseChannelDef {
+  id: string;
+  name: string;
+  blurb: string;
+  cost: number;        // one-off spend booked as marketing
+  reach: number;       // multiplier applied to marketing effectiveness
+  hype: number;        // flat pre-launch hype points
+  minEra: _TechEra;
+  maxEra?: _TechEra;
+}
+
+export const RELEASE_CHANNELS: ReleaseChannelDef[] = [
+  { id: "print-ads",      name: "Print ads",            blurb: "Full-page spreads in the hobby press.",       cost: 12000,  reach: 0.10, hype: 6,  minEra: "arcade-home", maxEra: "early-3d" },
+  { id: "mag-cover",      name: "Magazine cover story", blurb: "Exclusive cover feature and preview build.",  cost: 30000,  reach: 0.18, hype: 12, minEra: "8bit-console", maxEra: "hd-online" },
+  { id: "cover-disc",     name: "Cover-disc demo",      blurb: "Playable demo bundled with a magazine.",      cost: 45000,  reach: 0.20, hype: 14, minEra: "16bit", maxEra: "hd-online" },
+  { id: "tv-spot",        name: "TV spot",              blurb: "Expensive, broad, and it moves boxes.",       cost: 140000, reach: 0.40, hype: 20, minEra: "16bit", maxEra: "streaming" },
+  { id: "expo-booth",     name: "Expo booth",           blurb: "Hands-on demos for press and public.",        cost: 60000,  reach: 0.22, hype: 16, minEra: "8bit-console" },
+  { id: "web-campaign",   name: "Web banner blitz",     blurb: "Portal takeovers and enthusiast sites.",      cost: 35000,  reach: 0.18, hype: 9,  minEra: "early-3d", maxEra: "mobile-rise" },
+  { id: "store-feature",  name: "Storefront feature",   blurb: "Front-page placement on digital stores.",     cost: 90000,  reach: 0.35, hype: 15, minEra: "mobile-rise" },
+  { id: "influencer",     name: "Creator campaign",     blurb: "Sponsored coverage from big channels.",       cost: 75000,  reach: 0.34, hype: 22, minEra: "mobile-rise" },
+  { id: "esports",        name: "Esports circuit",      blurb: "Seeded tournament with a prize pool.",        cost: 180000, reach: 0.38, hype: 24, minEra: "live-service" },
+  { id: "shortform",      name: "Shortform virality",   blurb: "Clip-bait seeding across feeds.",             cost: 40000,  reach: 0.26, hype: 20, minEra: "streaming" },
+];
+
+export interface ReleaseOptionDef {
+  id: string;
+  name: string;
+  blurb: string;
+  minEra?: _TechEra;
+  maxEra?: _TechEra;
+}
+
+// Pre-release strategy — how the game is shown before launch.
+export const PRE_RELEASE_OPTIONS: (ReleaseOptionDef & {
+  cost: number; hype: number; reviewMod: number; bugMod: number;
+})[] = [
+  { id: "none",         name: "Quiet launch",   blurb: "No pre-release program. Cheap, invisible.",              cost: 0,      hype: 0,  reviewMod: 0,  bugMod: 0 },
+  { id: "press-tour",   name: "Press tour",     blurb: "Hands-off demos for critics ahead of embargo.",          cost: 25000,  hype: 14, reviewMod: 2,  bugMod: 0, minEra: "8bit-console" },
+  { id: "demo",         name: "Public demo",    blurb: "A slice everyone can try. Great games benefit most.",    cost: 40000,  hype: 18, reviewMod: 1,  bugMod: -0.5, minEra: "16bit" },
+  { id: "open-beta",    name: "Open beta",      blurb: "Thousands of testers hammer the build.",                 cost: 70000,  hype: 22, reviewMod: 1,  bugMod: -3, minEra: "hd-online" },
+  { id: "early-access", name: "Early access",   blurb: "Ship rough, iterate in public. Critics notice.",         cost: 0,      hype: 26, reviewMod: -4, bugMod: -2, minEra: "mobile-rise" },
+];
+
+// Launch pricing.
+export const PRICING_OPTIONS: (ReleaseOptionDef & { priceMult: number; unitsMult: number })[] = [
+  { id: "budget",   name: "Budget price",  blurb: "Undercut the shelf. More copies, thinner margin.", priceMult: 0.65, unitsMult: 1.30 },
+  { id: "standard", name: "Standard price", blurb: "The going rate for this scope.",                  priceMult: 1.00, unitsMult: 1.00 },
+  { id: "premium",  name: "Premium price",  blurb: "Charge like a flagship. Fewer buyers, fat margin.", priceMult: 1.35, unitsMult: 0.80 },
+];
+
+// Editions / SKUs.
+export const EDITION_OPTIONS: (ReleaseOptionDef & { priceMult: number; unitsMult: number; cost: number })[] = [
+  { id: "standard",  name: "Standard edition",  blurb: "One SKU, no frills.",                             priceMult: 1.00, unitsMult: 1.00, cost: 0 },
+  { id: "deluxe",    name: "Deluxe edition",    blurb: "Extra content SKU lifts average revenue.",        priceMult: 1.14, unitsMult: 0.98, cost: 20000, minEra: "early-3d" },
+  { id: "collector", name: "Collector's edition", blurb: "Boxed goodies. Expensive, prestigious.",        priceMult: 1.28, unitsMult: 0.94, cost: 90000, minEra: "16bit" },
+];
+
+// Post-launch support plan.
+export const POST_LAUNCH_OPTIONS: (ReleaseOptionDef & {
+  weeklyCost: number; tailMult: number; reviewRecovery: number;
+})[] = [
+  { id: "none",        name: "Ship and move on", blurb: "No support. Tail dies fast.",                 weeklyCost: 0,     tailMult: 0.90, reviewRecovery: 0 },
+  { id: "patches",     name: "Patch support",    blurb: "Fix what shipped broken.",                    weeklyCost: 3000,  tailMult: 1.05, reviewRecovery: 2, minEra: "hd-online" },
+  { id: "content",     name: "Content drops",    blurb: "Regular free updates keep players talking.",  weeklyCost: 9000,  tailMult: 1.22, reviewRecovery: 3, minEra: "hd-online" },
+  { id: "live-ops",    name: "Live operations",  blurb: "Seasons, events, storefront. A whole team.",  weeklyCost: 22000, tailMult: 1.45, reviewRecovery: 4, minEra: "live-service" },
+];
+
+function eraOk(era: _TechEra, minEra?: _TechEra, maxEra?: _TechEra): boolean {
+  const i = ERA_ORDER_INDEX[era];
+  if (minEra && i < ERA_ORDER_INDEX[minEra]) return false;
+  if (maxEra && i > ERA_ORDER_INDEX[maxEra]) return false;
+  return true;
+}
+
+export function channelsForEra(era: _TechEra) {
+  return RELEASE_CHANNELS.filter((c) => eraOk(era, c.minEra, c.maxEra));
+}
+export function preReleaseForEra(era: _TechEra) {
+  return PRE_RELEASE_OPTIONS.filter((o) => eraOk(era, o.minEra, o.maxEra));
+}
+export function editionsForEra(era: _TechEra) {
+  return EDITION_OPTIONS.filter((o) => eraOk(era, o.minEra, o.maxEra));
+}
+export function postLaunchForEra(era: _TechEra) {
+  return POST_LAUNCH_OPTIONS.filter((o) => eraOk(era, o.minEra, o.maxEra));
+}
+
+export function defaultReleasePlan(): ReleasePlan {
+  return { channels: [], preRelease: "none", pricing: "standard", edition: "standard", postLaunch: "none" };
 }

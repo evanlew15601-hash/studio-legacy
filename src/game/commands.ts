@@ -1,5 +1,7 @@
 // Player-issued commands. All UI mutations go through these.
 
+import type { ReleasePlan } from "./types";
+import { RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, EDITION_OPTIONS, defaultReleasePlan } from "./data";
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind, DLCKind, DLC, PublisherContract, Discipline } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
 import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio } from "./data";
@@ -270,6 +272,48 @@ export function spendOnMarketing(s: GameState, projectId: string, amount: number
     p.preLaunchHype = clamp(p.preLaunchHype + amount / 4000, 0, 100);
   }
   s.log.unshift({ week: s.week, kind: "info", text: `Spent $${amount.toLocaleString()} marketing ${p.title}.` });
+}
+
+export function setReleasePlan(s: GameState, projectId: string, plan: ReleasePlan) {
+  const p = s.projects.find(x => x.id === projectId); if (!p) return;
+  if (p.stage === "cancelled") return;
+  const prev = p.releasePlan ?? defaultReleasePlan();
+  // One-off costs: newly-added marketing channels, a changed pre-release program,
+  // and a changed edition. Anything already paid for is not re-charged.
+  let cost = 0;
+  const newChannels = plan.channels.filter(c => !prev.channels.includes(c));
+  for (const id of newChannels) cost += RELEASE_CHANNELS.find(c => c.id === id)?.cost ?? 0;
+  if (plan.preRelease !== prev.preRelease) cost += PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease)?.cost ?? 0;
+  if (plan.edition !== prev.edition) cost += EDITION_OPTIONS.find(o => o.id === plan.edition)?.cost ?? 0;
+  if (cost > s.player.cash) {
+    s.log.unshift({ week: s.week, kind: "info", text: `Can't afford the release plan for ${p.title} ($${cost.toLocaleString()}).` });
+    return;
+  }
+  if (cost > 0) {
+    s.player.cash -= cost;
+    p.marketingSpend += cost;
+    p.budget += 0;
+  }
+  // Channels and pre-release programs also generate hype before launch.
+  if (p.stage !== "launched" && p.stage !== "postlaunch") {
+    let hype = 0;
+    for (const id of newChannels) hype += RELEASE_CHANNELS.find(c => c.id === id)?.hype ?? 0;
+    if (plan.preRelease !== prev.preRelease) hype += PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease)?.hype ?? 0;
+    p.preLaunchHype = clamp(p.preLaunchHype + hype, 0, 100);
+  }
+  // Open beta / early access shake out bugs before review.
+  const preDef = PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease);
+  if (preDef && plan.preRelease !== prev.preRelease && preDef.bugMod < 0) {
+    const fix = Math.abs(preDef.bugMod);
+    p.bugSeverity.major = Math.max(0, p.bugSeverity.major - fix);
+    p.bugSeverity.critical = Math.max(0, p.bugSeverity.critical - fix * 0.4);
+    p.bugCount = Math.max(0, p.bugCount - fix * 3);
+  }
+  p.releasePlan = { ...plan };
+  s.log.unshift({
+    week: s.week, kind: "info",
+    text: `Release plan set for ${p.title}${cost > 0 ? ` ($${cost.toLocaleString()} committed)` : ""}.`,
+  });
 }
 
 export function scheduleRelease(s: GameState, projectId: string, absoluteWeek: number | null) {

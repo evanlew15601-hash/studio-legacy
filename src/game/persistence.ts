@@ -1,9 +1,9 @@
 // Save/load with versioned migrations.
 import { GameState } from "./types";
-import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY } from "./data";
+import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY, ARCHETYPE_QUALITY_CEILING, defaultReleasePlan } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 13;
+export const CURRENT_SCHEMA = 14;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -45,6 +45,19 @@ export function migrate(state: any): GameState {
       }
     }
     state.schemaVersion = 13;
+  }
+  if (state.schemaVersion === 13) {
+    // Rivals are no longer capped at 82 — widen existing ceilings to the new archetype bands,
+    // and give every project a default (empty) release plan.
+    const ceils = ARCHETYPE_QUALITY_CEILING as Record<string, [number, number]>;
+    for (const ai of state.aiStudios ?? []) {
+      const arch: string = ai.archetype ?? "boutique-indie";
+      const band = ceils[arch] ?? [62, 84];
+      const mid = Math.round((band[0] + band[1]) / 2);
+      if (typeof ai.qualityCeiling !== "number" || ai.qualityCeiling < band[0]) ai.qualityCeiling = mid;
+    }
+    for (const p of state.projects ?? []) if (!p.releasePlan) p.releasePlan = defaultReleasePlan();
+    state.schemaVersion = 14;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");

@@ -105,6 +105,18 @@ export const GENRES: Genre[] = [
 
 export type ScopeTier = "small" | "medium" | "large" | "epic";
 
+// Player-authored release strategy: pre-release program, launch SKU/pricing,
+// era-appropriate marketing channels, and a post-launch support commitment.
+export interface ReleasePlan {
+  channels: string[];   // RELEASE_CHANNELS ids already paid for
+  preRelease: string;   // PRE_RELEASE_OPTIONS id
+  pricing: string;      // PRICING_OPTIONS id
+  edition: string;      // EDITION_OPTIONS id
+  postLaunch: string;   // POST_LAUNCH_OPTIONS id
+}
+
+
+
 export interface Project {
   id: string;
   title: string;
@@ -132,6 +144,7 @@ export interface Project {
   marketingPlan: { week: number; amount: number; spent: boolean }[]; // pre/post-launch scheduled spends
   preLaunchHype: number; // 0..100 from pre-launch marketing campaigns
   campaigns: MarketingCampaign[]; // strategic campaigns (not just spending)
+  releasePlan?: ReleasePlan;      // era-gated release strategy (optional on old saves)
   selectedPlatforms: Platform[]; // platforms this game targets
   bugCount: number;
   bugSeverity: { minor: number; major: number; critical: number };
