@@ -105,6 +105,18 @@ export const GENRES: Genre[] = [
 
 export type ScopeTier = "small" | "medium" | "large" | "epic";
 
+// Player-authored release strategy: pre-release program, launch SKU/pricing,
+// era-appropriate marketing channels, and a post-launch support commitment.
+export interface ReleasePlan {
+  channels: string[];   // RELEASE_CHANNELS ids already paid for
+  preRelease: string;   // PRE_RELEASE_OPTIONS id
+  pricing: string;      // PRICING_OPTIONS id
+  edition: string;      // EDITION_OPTIONS id
+  postLaunch: string;   // POST_LAUNCH_OPTIONS id
+}
+
+
+
 export interface Project {
   id: string;
   title: string;
