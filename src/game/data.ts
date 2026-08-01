@@ -1040,9 +1040,9 @@ export const POST_LAUNCH_OPTIONS: (ReleaseOptionDef & {
 ];
 
 function eraOk(era: _TechEra, minEra?: _TechEra, maxEra?: _TechEra): boolean {
-  const i = ERA_ORDER.indexOf(era);
-  if (minEra && i < ERA_ORDER.indexOf(minEra)) return false;
-  if (maxEra && i > ERA_ORDER.indexOf(maxEra)) return false;
+  const i = ERA_ORDER_INDEX[era];
+  if (minEra && i < ERA_ORDER_INDEX[minEra]) return false;
+  if (maxEra && i > ERA_ORDER_INDEX[maxEra]) return false;
   return true;
 }
 
