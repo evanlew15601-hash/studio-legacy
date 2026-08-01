@@ -144,6 +144,7 @@ export interface Project {
   marketingPlan: { week: number; amount: number; spent: boolean }[]; // pre/post-launch scheduled spends
   preLaunchHype: number; // 0..100 from pre-launch marketing campaigns
   campaigns: MarketingCampaign[]; // strategic campaigns (not just spending)
+  releasePlan?: ReleasePlan;      // era-gated release strategy (optional on old saves)
   selectedPlatforms: Platform[]; // platforms this game targets
   bugCount: number;
   bugSeverity: { minor: number; major: number; critical: number };
