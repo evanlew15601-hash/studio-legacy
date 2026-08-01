@@ -144,7 +144,7 @@ export function genProject(rng: RngCtx, week: number, opts: {
     scheduledReleaseWeek: null,
     marketingPlan: [],
     preLaunchHype: 0,
-    campaigns: [],
+    campaigns: [], releasePlan: { channels: [], preRelease: "none", pricing: "standard", edition: "standard", postLaunch: "none" },
     selectedPlatforms,
     bugCount: 0,
     bugSeverity: { minor: 0, major: 0, critical: 0 },
