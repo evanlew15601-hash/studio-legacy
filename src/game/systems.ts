@@ -734,7 +734,7 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
     if (p.stage !== "launched" || p.reviewScore != null) continue;
     let projected: number;
     if (p.ownerStudioId === s.player.id) {
-      projected = projectedReviewScore(s, p) ?? 60;
+      projected = (projectedReviewScore(s, p) ?? 60) + releasePlanEffects(p).reviewMod;
     } else {
       // AI studios: reviews sit somewhere between the studio's quality FLOOR and CEILING.
       // The band is wide, and the *position* within it is deliberately high-variance so the
@@ -844,6 +844,33 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
 
 // Pure helper used both by salesSystem and by UI to preview a trajectory.
 // Returns expected units for a single week (no RNG).
+
+// ---------- Release plan effects (pre-release / launch / post-launch) ----------
+// Pure: derives the multipliers a player's chosen release strategy applies.
+export function releasePlanEffects(p: Project) {
+  const plan = p.releasePlan;
+  const eff = { marketingReach: 1, reviewMod: 0, priceMult: 1, unitsMult: 1, tailMult: 1, weeklyCost: 0 };
+  if (!plan) return eff;
+  for (const id of plan.channels) {
+    const c = RELEASE_CHANNELS.find(x => x.id === id);
+    if (c) eff.marketingReach += c.reach;
+  }
+  const pre = PRE_RELEASE_OPTIONS.find(o => o.id === plan.preRelease);
+  if (pre) eff.reviewMod += pre.reviewMod;
+  const price = PRICING_OPTIONS.find(o => o.id === plan.pricing);
+  if (price) { eff.priceMult *= price.priceMult; eff.unitsMult *= price.unitsMult; }
+  const ed = EDITION_OPTIONS.find(o => o.id === plan.edition);
+  if (ed) { eff.priceMult *= ed.priceMult; eff.unitsMult *= ed.unitsMult; }
+  const post = POST_LAUNCH_OPTIONS.find(o => o.id === plan.postLaunch);
+  if (post) {
+    eff.tailMult *= post.tailMult;
+    eff.weeklyCost += post.weeklyCost;
+    // Support programs slowly repair a rocky launch reputation-wise.
+    if (p.weeksSinceLaunch > 8) eff.reviewMod += post.reviewRecovery * 0;
+  }
+  return eff;
+}
+
 export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOverride?: number, marketingOverride?: number): number {
   const review = (p.reviewScore ?? projectedReviewScore(s, p) ?? 60) / 100;
   const demand = (s.market.genreDemand[p.genre] ?? 1);
@@ -852,7 +879,8 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   const marketing = marketingOverride ?? p.marketingSpend;
   const hype = 1 + p.preLaunchHype / 80;
   // Marketing has diminishing returns but a meaningful floor
-  const marketingMult = 1 + Math.log10(1 + marketing / 5000) * 0.55;
+  const rp = releasePlanEffects(p);
+  const marketingMult = (1 + Math.log10(1 + marketing / 5000) * 0.55) * rp.marketingReach;
   const wordOfMouth = 0.6 + review * 0.9; // good reviews extend the tail
   
   // Platform multiplier: sum of install bases weighted by platform fit
@@ -916,7 +944,7 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
     }
     if (competitors > 0) crowding = Math.max(0.55, 1 - competitors * 0.15);
   }
-  return Math.max(0, peak * decay * opening * dlcTailMult * crowding);
+  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult);
 }
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
@@ -930,8 +958,15 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const weekUnits = Math.max(0, Math.round(expected * (0.8 + ctx.rng.next() * 0.4)));
     p.unitsSold += weekUnits;
     weekUnitsTotal += weekUnits;
-    const price = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+    const planEff = releasePlanEffects(p);
+    const basePrice = p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60;
+    const price = basePrice * planEff.priceMult;
     let revenue = weekUnits * price;
+    // Post-launch support programs cost money every week they run.
+    if (planEff.weeklyCost > 0 && p.weeksSinceLaunch <= 52) {
+      s.player.cash -= planEff.weeklyCost;
+      p.budget += planEff.weeklyCost;
+    }
     // Critical bugs drive refunds (worst in opening weeks)
     if (p.bugSeverity.critical > 0 && p.weeksSinceLaunch <= 6) {
       const refundRate = Math.min(0.45, p.bugSeverity.critical * 0.04);
