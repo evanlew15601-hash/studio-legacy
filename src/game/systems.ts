@@ -12,6 +12,7 @@ import {
   STAGE_DISCIPLINE_WEIGHT, STAGE_WORK_BUDGET, SCOPE_FEATURE_COUNT, IDENTITY_TAGS_FROM_PROJECT,
   EVENT_DECK, AI_STUDIO_NAMES, PUBLISHER_NAMES, baseFeaturesFor, researchableFeaturesFor, FEATURE_CATALOG, getCampaignDef, getPlatformConfig, platformsAvailableInEra, CONSOLE_TIMELINE,
   WORLD_LORE_EVENTS, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio,
+  RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, PRICING_OPTIONS, EDITION_OPTIONS, POST_LAUNCH_OPTIONS,
 } from "./data";
 import type { ProjectFeature } from "./types";
 
