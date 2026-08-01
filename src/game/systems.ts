@@ -737,24 +737,34 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
       projected = projectedReviewScore(s, p) ?? 60;
     } else {
       // AI studios: reviews sit somewhere between the studio's quality FLOOR and CEILING.
-      // Reputation biases position within the band; era-genre fit shifts it; a per-project
-      // effort roll scaled by (1 - consistency) creates real variety — some rivals ship duds,
-      // some ship near-great games, most land somewhere in between.
+      // The band is wide, and the *position* within it is deliberately high-variance so the
+      // industry produces genuine duds, forgettable filler, solid hits AND masterpieces —
+      // never a permanent cluster around the middle.
       const ai = s.aiStudios.find(a => a.id === p.ownerStudioId);
       const floor = ai?.qualityFloor ?? 35;
-      const ceiling = ai?.qualityCeiling ?? 75;
+      const ceiling = ai?.qualityCeiling ?? 85;
       const consistency = ai?.consistency ?? 0.5;
       const rep = ai?.reputation ?? 30;
       const eraBias = ((ERA_GENRE_BIAS[s.market.era as keyof typeof ERA_GENRE_BIAS] ?? {})[p.genre] ?? 1);
-      // Base position in band from reputation (0..1).
-      const repPos = clamp(0.15 + (rep / 100) * 0.75, 0.1, 0.95);
-      // Era-fit shift: strong fit +0.18, poor fit -0.18.
-      const eraShift = (eraBias - 1) * 0.4;
-      // Per-project effort roll — the "did they cook this time?" gaussian.
-      const effortRoll = ctx.rng.gauss(0, 0.35) * (1 - consistency);
-      const pos = clamp(repPos + eraShift + effortRoll, 0, 1);
+      // Base position in band from reputation — good studios genuinely sit higher in their band.
+      const repPos = clamp(0.22 + (rep / 100) * 0.62, 0.15, 0.9);
+      // Era-fit shift: strong fit pushes up, poor fit drags down.
+      const eraShift = (eraBias - 1) * 0.5;
+      // Scope ambition: bigger swings on bigger bets.
+      const scopeSwing = p.scope === "epic" ? 0.22 : p.scope === "large" ? 0.14 : p.scope === "medium" ? 0.08 : 0.04;
+      // Production roll — sigma is large even for consistent studios, so nobody is predictable.
+      const sigma = 0.16 + 0.45 * (1 - consistency) + scopeSwing;
+      let pos = repPos + eraShift + ctx.rng.gauss(0, sigma);
+      // Fat tails: rare "they cooked" / "development hell" outcomes push to the band edges.
+      const tail = ctx.rng.next();
+      const tailChance = 0.09 + (1 - consistency) * 0.10;
+      if (tail < tailChance) pos = Math.max(pos, 0.82 + ctx.rng.next() * 0.22);       // breakout
+      else if (tail > 1 - tailChance) pos = Math.min(pos, 0.05 + ctx.rng.next() * 0.2); // troubled
+      // Allow slight overshoot past the band edges so scores aren't clipped into a plateau.
+      pos = clamp(pos, -0.12, 1.12);
       projected = floor + pos * (ceiling - floor);
     }
+
     // Launch-state bug penalties (critical hits hardest)
     projected -= Math.min(35, p.bugSeverity.critical * 3.0 + p.bugSeverity.major * 0.8 + p.bugSeverity.minor * 0.1);
     // Critic noise: wider for unknown studios, tighter for established ones.
