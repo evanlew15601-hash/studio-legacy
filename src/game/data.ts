@@ -826,23 +826,24 @@ export function generateEraStudioName(rng: import("./rng").RngCtx, era: TechEra)
 }
 
 // Quality bands by archetype — spread is intentionally WIDE so competitors ship a real range,
-// from genuine shovelware to prestige-tier hits. The world ceiling is 82 (only the player breaks it).
-// Floor = plausible bad-day review; Ceiling = plausible best-day review.
+// from genuine shovelware to genre-defining hits. There is NO world ceiling: a rival on a great
+// run can out-review the player. Floor = plausible bad-day review; Ceiling = plausible best-day.
 export const ARCHETYPE_QUALITY_CEILING: Record<import("./types").AIStudioArchetype, [number, number]> = {
-  "bedroom-coder":     [48, 66],
-  "arcade-veteran":    [58, 74],
-  "cartridge-house":   [64, 78],
-  "cd-pioneer":        [68, 80],
-  "boutique-indie":    [60, 78],
-  "middleware-shop":   [60, 76],
-  "aa-workhorse":      [66, 80],
-  "aaa-blockbuster":   [70, 82],
-  "mobile-mill":       [50, 70],
-  "live-service-op":   [58, 78],
-  "prestige-narrative":[72, 82],
-  "vr-experimenter":   [56, 74],
-  "ai-native":         [52, 70],
+  "bedroom-coder":     [52, 78],
+  "arcade-veteran":    [62, 84],
+  "cartridge-house":   [68, 88],
+  "cd-pioneer":        [72, 90],
+  "boutique-indie":    [64, 92],
+  "middleware-shop":   [62, 82],
+  "aa-workhorse":      [70, 88],
+  "aaa-blockbuster":   [76, 95],
+  "mobile-mill":       [52, 76],
+  "live-service-op":   [62, 86],
+  "prestige-narrative":[80, 97],
+  "vr-experimenter":   [58, 84],
+  "ai-native":         [54, 78],
 };
+
 
 // Bad-day floor by archetype. Studios with low floors ship genuine duds sometimes.
 export const ARCHETYPE_QUALITY_FLOOR: Record<import("./types").AIStudioArchetype, [number, number]> = {
