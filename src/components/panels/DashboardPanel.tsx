@@ -13,6 +13,8 @@ export function DashboardPanel() {
   const state = useGame((s) => s.state)!;
   const acceptOffer = useGame((s) => s.acceptPublisherOffer);
   const rejectOffer = useGame((s) => s.rejectPublisherOffer);
+  const acceptPlatformOffer = useGame((s) => s.acceptPlatformOffer);
+  const rejectPlatformOffer = useGame((s) => s.rejectPlatformOffer);
   const p = state.player;
   const active = state.projects.filter((x) => x.ownerStudioId === p.id && x.stage !== "launched" && x.stage !== "postlaunch" && x.stage !== "cancelled");
   const shipped = state.projects.filter((x) => p.shippedProjectIds.includes(x.id));
