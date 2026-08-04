@@ -162,6 +162,9 @@ export interface Project {
   dlcs: DLC[];
   // Sales-tail multipliers applied each week (decay slowly)
   fanbaseBoost: number; // 0..1 residual carryover from franchise fanbase at launch
+  // Platform relations
+  exclusivityPlatform: Platform | null; // platform paying for exclusivity
+  platformHypeBoost: number; // 0..100 bonus hype from platform co-op
   // Weekly production diary — random events during active development stages.
   // Bounded (~last 20) to keep saves small. Derived nowhere else; mutated in-place.
   productionEvents: ProductionEvent[];
@@ -293,6 +296,9 @@ export interface PublisherContract {
   ipShare: number;            // 0..1, publisher's share
   exclusivity: boolean;
   signedWeek: number;
+  mood: number;               // 0..100; publisher happiness
+  recoupment: number;         // $ of advance paid back through revenue
+  terminated: boolean;        // contract cancelled, no more support
 }
 
 export interface Publisher {
@@ -314,11 +320,13 @@ export interface PlayerStudio {
   cash: number;
   weeklyOverhead: number;       // office, licenses
   reputation: number;           // 0..100
+  prestigeScore: number;        // 0..1000 long-term studio cachet (awards, exclusives, hits)
   identityVector: Record<IdentityTag, number>;
   energy: number;               // current weekly executive attention
   energyMax: number;
   shippedProjectIds: string[];
   founded: number;              // week
+  devKits: Platform[];          // platforms the player has bought dev kits for
 }
 
 export type AIStudioArchetype =
@@ -386,8 +394,33 @@ export interface PlatformConfig {
 
 export interface LogEntry {
   week: number;
-  kind: "info" | "ship" | "review" | "hire" | "fire" | "event" | "bankrupt" | "rival" | "publisher" | "era";
+  kind: "info" | "ship" | "review" | "hire" | "fire" | "event" | "bankrupt" | "rival" | "publisher" | "era" | "platform";
   text: string;
+}
+
+export interface PlatformHolder {
+  id: string;          // stable ID: nakama, helios, vanta, pixelworks, pocket, veil
+  name: string;
+  archetype: "mass-market" | "premium-box" | "niche-innovator" | "open-standard" | "mobile-ecosystem";
+  platforms: Platform[];
+  relationship: number; // 0..100; player favor with this holder
+  marketShare: number;  // 0..100; current strength among active platforms
+  devKitCost: number;   // one-time buy-in to target their platforms
+  devKitOwned: boolean; // player has purchased the dev kit
+  color?: string;       // UI accent color
+}
+
+export interface PlatformOffer {
+  id: string;
+  holderId: string;
+  projectId: string;
+  kind: "timed-exclusivity" | "full-exclusivity" | "marketing-co-op";
+  cashAdvance: number;
+  marketingCommit: number; // per week during pre-launch campaign
+  weeksExclusive: number; // 0 for full / marketing co-op
+  expiresWeek: number;
+  relationshipGain: number; // 0..100 on signing
+  platform: Platform;     // which platform slot the deal covers
 }
 
 export interface GameEvent {
@@ -469,6 +502,8 @@ export interface GameState {
   charts: WeeklyChart[];
   awards: IndustryAward[];
   loans: Loan[];
+  platformHolders: PlatformHolder[];
+  platformOffers: PlatformOffer[];
   gameOver: false | { reason: string; week: number };
 }
 

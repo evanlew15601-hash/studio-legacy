@@ -2,10 +2,11 @@ import { GameState } from "./types";
 import { makeRngCtx } from "./rng";
 import {
   techEraSystem, staffSystem, projectPipelineSystem, financeSystem, reviewSystem,
-  salesSystem, publisherOfferSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
+  salesSystem, publisherOfferSystem, publisherContractSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
   engineSystem, postLaunchPatchSystem, franchiseAndDlcSystem, industryMilestoneSystem,
   chartsSystem, awardsSystem, productionEventsSystem, loanPaymentSystem,
+  platformHolderSystem, studioPrestigeSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
@@ -24,15 +25,18 @@ export function tick(s: GameState): GameState {
   productionEventsSystem(s, ctx);
   releaseSystem(s, ctx);
   marketingCampaignSystem(s, ctx);
+  platformHolderSystem(s, ctx);
+  publisherOfferSystem(s, ctx);
+  publisherContractSystem(s, ctx);
   reviewSystem(s, ctx);
   salesSystem(s, ctx);
   postLaunchPatchSystem(s, ctx);
   franchiseAndDlcSystem(s, ctx);
-  publisherOfferSystem(s, ctx);
   aiStudioReleaseSystem(s, ctx);
   competitorLifecycleSystem(s, ctx);
   chartsSystem(s, ctx);
   awardsSystem(s, ctx);
+  studioPrestigeSystem(s, ctx);
   eventSystem(s, ctx);
   tierUpgradeSystem(s, ctx);
   financeSystem(s, ctx);

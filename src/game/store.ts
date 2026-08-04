@@ -33,6 +33,9 @@ interface Store {
   setPatchPolicy: (projectId: string, policy: "none" | "small" | "major") => void;
   acceptPublisherOffer: (offerId: string) => void;
   rejectPublisherOffer: (offerId: string) => void;
+  buyDevKit: (platform: Platform) => void;
+  acceptPlatformOffer: (offerId: string) => void;
+  rejectPlatformOffer: (offerId: string) => void;
   startSequel: (franchiseId: string, opts: { title?: string; scope?: any; platforms?: Platform[]; engineId?: string | null }) => void;
   renameFranchise: (franchiseId: string, name: string) => void;
   renameProject: (projectId: string, title: string) => void;
@@ -110,6 +113,9 @@ export const useGame = create<Store>((set, get) => ({
   setPatchPolicy: (pid, pol) => set({ state: mutate(get().state, (s) => cmd.setPatchPolicy(s, pid, pol)) }),
   acceptPublisherOffer: (oid) => set({ state: mutate(get().state, (s) => cmd.acceptPublisherOffer(s, oid)) }),
   rejectPublisherOffer: (oid) => set({ state: mutate(get().state, (s) => cmd.rejectPublisherOffer(s, oid)) }),
+  buyDevKit: (platform) => set({ state: mutate(get().state, (s) => { cmd.buyDevKit(s, platform); }) }),
+  acceptPlatformOffer: (oid) => set({ state: mutate(get().state, (s) => { cmd.acceptPlatformOffer(s, oid); }) }),
+  rejectPlatformOffer: (oid) => set({ state: mutate(get().state, (s) => { cmd.rejectPlatformOffer(s, oid); }) }),
   startSequel: (fid, opts) => set({ state: mutate(get().state, (s) => { cmd.startSequel(s, fid, opts); }) }),
   renameFranchise: (fid, name) => set({ state: mutate(get().state, (s) => cmd.renameFranchise(s, fid, name)) }),
   renameProject: (pid, title) => set({ state: mutate(get().state, (s) => cmd.renameProject(s, pid, title)) }),

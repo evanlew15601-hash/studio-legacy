@@ -24,6 +24,7 @@ export function NewProjectDialog() {
   const era = useGame((s) => s.state?.market.era ?? "16bit") as any;
   const staff = useGame((s) => s.state?.staff ?? []);
   const engines = useGame((s) => s.state?.engines ?? []);
+  const devKits = useGame((s) => s.state?.player.devKits ?? ["pc"]);
   const readyEngines = useMemo(() => engines.filter((e) => e.status === "ready" && !e.retired), [engines]);
 
   const [open, setOpen] = useState(false);
@@ -34,7 +35,7 @@ export function NewProjectDialog() {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [engineId, setEngineId] = useState<string>("");
 
-  const availablePlatforms = useMemo(() => platformsAvailableInEra(era), [era]);
+  const availablePlatforms = useMemo(() => platformsAvailableInEra(era).filter((p) => devKits.includes(p)), [era, devKits]);
   const baseDefs = useMemo(() => baseFeaturesFor(genre, scope, era), [genre, scope, era]);
   const extraDefs = useMemo(
     () => researchableFeaturesFor(genre, era, baseDefs.map((d) => d.id)),
@@ -163,21 +164,31 @@ export function NewProjectDialog() {
           </div>
 
           <div>
-            <Label className="text-xs uppercase text-muted-foreground">Target platforms</Label>
+            <div className="flex items-baseline justify-between">
+              <Label className="text-xs uppercase text-muted-foreground">Target platforms</Label>
+              <span className="text-[11px] text-muted-foreground">Only owned dev kits are selectable</span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
               {availablePlatforms.map((p) => {
                 const config = getPlatformConfig(p);
+                const owned = devKits.includes(p);
                 return (
-                  <label key={p} className="flex items-start gap-3 rounded border border-border p-2.5 cursor-pointer hover:bg-muted min-w-0">
-                    <Checkbox checked={platforms.includes(p)} onCheckedChange={(c) => togglePlatform(p, Boolean(c))} />
+                  <label key={p} className={`flex items-start gap-3 rounded border p-2.5 cursor-pointer hover:bg-muted min-w-0 ${owned ? "border-border" : "border-border/50 opacity-60"}`}>
+                    <Checkbox checked={platforms.includes(p)} disabled={!owned} onCheckedChange={(c) => togglePlatform(p, Boolean(c))} />
                     <div className="min-w-0">
-                      <div className="font-medium text-sm">{config.name}</div>
+                      <div className="font-medium text-sm flex items-center gap-1.5">
+                        {config.name}
+                        {!owned && <Badge variant="outline" className="text-[9px] h-4">No dev kit</Badge>}
+                      </div>
                       <div className="text-xs text-muted-foreground">Dev cost x{config.devCost.toFixed(1)}, cert {config.certificationDays}d</div>
                     </div>
                   </label>
                 );
               })}
             </div>
+            {availablePlatforms.length === 0 && (
+              <p className="text-xs text-destructive mt-2">No dev kits available for this era. Buy a kit in the Platforms tab.</p>
+            )}
           </div>
           <div>
             <Label className="text-xs uppercase text-muted-foreground">

@@ -10,6 +10,7 @@ import { downloadSave } from "@/game/persistence";
 import {
   LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet,
   ScrollText, Cpu, Library, Menu, Settings as SettingsIcon, Newspaper,
+  Gamepad2,
 } from "lucide-react";
 import { PanelBoundary } from "./PanelBoundary";
 import { TimeController } from "./TimeController";
@@ -19,6 +20,7 @@ const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, short: "Home" },
   { to: "/projects", label: "Projects", icon: FolderKanban, short: "Proj" },
   { to: "/franchises", label: "Franchises", icon: Library, short: "IP" },
+  { to: "/platforms", label: "Platforms", icon: Gamepad2, short: "Kit" },
   { to: "/staff", label: "Staff", icon: Users, short: "Staff" },
   { to: "/engines", label: "Engines", icon: Cpu, short: "Tech" },
   { to: "/market", label: "Market", icon: TrendingUp, short: "Market" },

@@ -13,6 +13,8 @@ export function DashboardPanel() {
   const state = useGame((s) => s.state)!;
   const acceptOffer = useGame((s) => s.acceptPublisherOffer);
   const rejectOffer = useGame((s) => s.rejectPublisherOffer);
+  const acceptPlatformOffer = useGame((s) => s.acceptPlatformOffer);
+  const rejectPlatformOffer = useGame((s) => s.rejectPlatformOffer);
   const p = state.player;
   const active = state.projects.filter((x) => x.ownerStudioId === p.id && x.stage !== "launched" && x.stage !== "postlaunch" && x.stage !== "cancelled");
   const shipped = state.projects.filter((x) => p.shippedProjectIds.includes(x.id));
@@ -31,12 +33,21 @@ export function DashboardPanel() {
       <KpiCard label="Cash" value={`$${Math.round(p.cash).toLocaleString()}`} sub={`Burn $${burn.toLocaleString()}/wk`} />
       <KpiCard label="Reputation" value={Math.round(p.reputation)} sub={<Progress value={p.reputation} className="mt-1.5 h-1.5" />} />
       <KpiCard
-        label="Fanbase"
-        value={ownedFranchises.length ? `${avgFanbase}` : "—"}
-        sub={topFr ? `${ownedFranchises.length} IP · top: ${topFr.name} ${Math.round(topFr.fanbase)}` : "No franchises yet"}
+        label="Prestige"
+        value={Math.round(p.prestigeScore)}
+        sub={<Progress value={p.prestigeScore / 10} className="mt-1.5 h-1.5" />}
       />
       <KpiCard label="Projects" value={`${active.length}`} sub={`${shipped.length} shipped`} />
 
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Franchise IP</div>
+        {ownedFranchises.length ? (
+          <div>
+            <div className="text-2xl font-semibold">{ownedFranchises.length}</div>
+            <div className="text-xs text-muted-foreground">{avgFanbase} avg fanbase · top {topFr?.name}</div>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No franchises yet. Ship a hit to build one.</p>}
+      </Card>
 
       <Card className="p-4 md:col-span-2 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Active projects</div>
@@ -89,6 +100,27 @@ export function DashboardPanel() {
               );
             })}
           </ul>
+        )}
+      </Card>
+
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="flex items-baseline justify-between mb-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Platform relations</div>
+          <Link to="/platforms" className="text-[10px] text-muted-foreground hover:text-foreground underline">Manage kits →</Link>
+        </div>
+        <ul className="text-sm space-y-1">
+          {state.platformHolders.slice(0, 6).map((h) => (
+            <li key={h.id} className="flex items-center gap-2 min-w-0">
+              <span className="font-medium truncate">{h.name}</span>
+              <span className="text-xs text-muted-foreground ml-auto">{h.devKitOwned ? "Kit" : "No kit"}</span>
+              <span className="text-xs font-mono text-muted-foreground shrink-0">{Math.round(h.relationship)}/100</span>
+            </li>
+          ))}
+        </ul>
+        {state.platformOffers.length > 0 && (
+          <div className="mt-2 text-xs text-muted-foreground">
+            {state.platformOffers.length} active offer{state.platformOffers.length > 1 ? "s" : ""} pending
+          </div>
         )}
       </Card>
 
@@ -165,6 +197,31 @@ export function DashboardPanel() {
                   </div>
                   <Button size="sm" onClick={() => acceptOffer(o.id)}>Sign</Button>
                   <Button size="sm" variant="outline" onClick={() => rejectOffer(o.id)}>Decline</Button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {state.platformOffers.length > 0 && (
+        <Card className="p-4 md:col-span-4 min-w-0">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Platform offers ({state.platformOffers.length})</div>
+          <ul className="text-sm divide-y divide-border">
+            {state.platformOffers.map((o) => {
+              const holder = state.platformHolders.find((x) => x.id === o.holderId);
+              const proj = state.projects.find((x) => x.id === o.projectId);
+              if (!holder || !proj) return null;
+              return (
+                <li key={o.id} className="py-2 flex flex-wrap items-center gap-2 min-w-0">
+                  <div className="flex-1 min-w-[14rem]">
+                    <div className="font-medium truncate">{holder.name} → {proj.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      ${o.cashAdvance.toLocaleString()} advance · ${o.marketingCommit.toLocaleString()} mkt · {o.kind.replace("-", " ")} · expires w{o.expiresWeek}
+                    </div>
+                  </div>
+                  <Button size="sm" onClick={() => acceptPlatformOffer(o.id)}>Sign</Button>
+                  <Button size="sm" variant="outline" onClick={() => rejectPlatformOffer(o.id)}>Decline</Button>
                 </li>
               );
             })}

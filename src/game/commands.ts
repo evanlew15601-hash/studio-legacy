@@ -4,7 +4,7 @@ import type { ReleasePlan } from "./types";
 import { RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, EDITION_OPTIONS, defaultReleasePlan } from "./data";
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind, DLCKind, DLC, PublisherContract, Discipline } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
 import { genStaff, genProject } from "./systems";
 
 export function engineUpgradeCost(kind: EngineUpgradeKind, engine?: Engine) {
@@ -58,7 +58,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 12,
+    schemaVersion: 16,
     seed,
     rngState: 0,
     week: 0,
@@ -71,11 +71,13 @@ export function createNewGame(opts: NewGameOptions): GameState {
       cash: preset.cash,
       weeklyOverhead: preset.weeklyOverhead,
       reputation: preset.reputation,
+      prestigeScore: 0,
       identityVector: { "experimental":0,"reliable-rpg":0,"live-service":0,"narrative":0,"buggy-ambitious":0,"polished":0,"innovator":0,"franchise":0 },
       energy: preset.energyMax,
       energyMax: preset.energyMax,
       shippedProjectIds: [],
       founded: 0,
+      devKits: ["pc"],
     },
     staff,
     projects: [],
@@ -98,6 +100,8 @@ export function createNewGame(opts: NewGameOptions): GameState {
     charts: [],
     awards: [],
     loans: [],
+    platformHolders: defaultPlatformHolders(),
+    platformOffers: [],
     gameOver: false,
   };
 
@@ -115,6 +119,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
         { atStage: "launched", payment: 20000, paid: false },
       ],
       marketingCommit: 100000, ipShare: 0.5, exclusivity: true, signedWeek: 0,
+      mood: 70, recoupment: 0, terminated: false,
     });
     state.log.unshift({ week: 0, kind: "publisher", text: `${publishers[0].name} signed your debut project ${proj.title}.` });
   }
@@ -369,13 +374,48 @@ export function launchCampaign(s: GameState, projectId: string, campaignType: Ma
 export function selectPlatforms(s: GameState, projectId: string, platforms: Platform[]) {
   const p = s.projects.find(x => x.id === projectId); if (!p) return;
   if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") return;
-  // Validate platforms are available in this era
+  // Validate platforms are available in this era and player owns the dev kit
   const available = platformsAvailableInEra(s.market.era as any);
-  const valid = platforms.filter(pl => available.includes(pl));
+  const owned = new Set(s.player.devKits);
+  const valid = platforms.filter(pl => available.includes(pl) && owned.has(pl));
   if (valid.length === 0) return; // Must select at least one
   p.selectedPlatforms = valid;
   s.log.unshift({ week: s.week, kind: "info", text: `${p.title} platform selection updated: ${valid.join(", ")}.` });
 }
+
+export function buyDevKit(s: GameState, platform: Platform) {
+  const holder = getPlatformHolder(platform); if (!holder) return false;
+  if (s.player.devKits.includes(platform)) return true;
+  if (s.player.cash < holder.devKitCost) return false;
+  s.player.cash -= holder.devKitCost;
+  s.player.devKits.push(platform);
+  const h = s.platformHolders.find(x => x.id === holder.id);
+  if (h) { h.devKitOwned = true; h.relationship = clamp(h.relationship + 5, 0, 100); }
+  s.log.unshift({ week: s.week, kind: "platform", text: `Bought ${holder.name} dev kit for $${holder.devKitCost.toLocaleString()}.` });
+  return true;
+}
+
+export function acceptPlatformOffer(s: GameState, offerId: string) {
+  const offer = s.platformOffers.find(o => o.id === offerId); if (!offer) return;
+  const p = s.projects.find(x => x.id === offer.projectId); if (!p) return;
+  const holder = s.platformHolders.find(h => h.id === offer.holderId); if (!holder) return;
+  if (s.player.cash < 0) return;
+  p.exclusivityPlatform = offer.platform;
+  p.platformHypeBoost = clamp(p.platformHypeBoost + (offer.marketingCommit / 1000), 0, 100);
+  s.player.cash += offer.cashAdvance;
+  holder.relationship = clamp(holder.relationship + offer.relationshipGain, 0, 100);
+  s.platformOffers = s.platformOffers.filter(o => o.id !== offerId);
+  s.log.unshift({ week: s.week, kind: "platform", text: `${holder.name} signed ${offer.kind} deal for ${p.title} — $${offer.cashAdvance.toLocaleString()} advance.` });
+}
+
+export function rejectPlatformOffer(s: GameState, offerId: string) {
+  const offer = s.platformOffers.find(o => o.id === offerId); if (!offer) return;
+  const holder = s.platformHolders.find(h => h.id === offer.holderId);
+  if (holder) holder.relationship = clamp(holder.relationship - 3, 0, 100);
+  s.platformOffers = s.platformOffers.filter(o => o.id !== offerId);
+  if (holder) s.log.unshift({ week: s.week, kind: "platform", text: `Declined ${holder.name} platform offer.` });
+}
+
 
 export function licenseEngine(s: GameState, templateId: string) {
   const tpl = ENGINE_CATALOG.find((t) => t.id === templateId);
@@ -500,6 +540,9 @@ export function acceptPublisherOffer(s: GameState, offerId: string) {
     ipShare: offer.ipShare,
     exclusivity: offer.exclusivity,
     signedWeek: s.week,
+    mood: 70,
+    recoupment: 0,
+    terminated: false,
   };
   proj.publisherId = pub.id;
   s.contracts.push(contract);

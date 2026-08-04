@@ -4,7 +4,7 @@
 
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
-  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, PublisherOffer, ProjectStage, ProjectWeekReport, Platform,
+  StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, PublisherOffer, ProjectStage, ProjectWeekReport, Platform, PlatformHolder, PlatformOffer,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
@@ -160,6 +160,8 @@ export function genProject(rng: RngCtx, week: number, opts: {
     dlcs: [],
     fanbaseBoost: 0,
     productionEvents: [],
+    exclusivityPlatform: null,
+    platformHypeBoost: 0,
   };
 }
 
@@ -945,8 +947,9 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
     }
     if (competitors > 0) crowding = Math.max(0.55, 1 - competitors * 0.15);
   }
-  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult);
+  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult * platformHolderMultiplier(s, p));
 }
+
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
   let weekUnitsTotal = 0;
@@ -1052,7 +1055,7 @@ export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
   const pub = ctx.rng.pick(s.publishers);
   if (!pub) return;
   const baseAdvance = candidate.scope === "medium" ? 80000 : candidate.scope === "large" ? 260000 : 650000;
-  const repFactor = 0.7 + s.player.reputation / 120;
+  const repFactor = 0.7 + s.player.reputation / 120 + (s.player.prestigeScore / 1000) * 0.3;
   const genreFit = pub.prefersGenres.includes(candidate.genre) ? 1.25 : 0.9;
   const advance = Math.round(baseAdvance * repFactor * genreFit);
   // Better publishers / better fit ask for less IP share
@@ -1079,6 +1082,164 @@ export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
 
 // Back-compat alias for tick.ts
 export const publisherSystem = publisherOfferSystem;
+
+export function publisherContractSystem(s: GameState, ctx: SysCtx) {
+  for (const c of s.contracts) {
+    if (c.terminated) continue;
+    const p = s.projects.find(x => x.id === c.projectId);
+    if (!p) { c.terminated = true; continue; }
+    const pub = s.publishers.find(x => x.id === c.publisherId);
+    const currentStageIndex = PIPELINE.indexOf(p.stage);
+
+    // Pay milestones when reached
+    for (const m of c.milestones) {
+      if (m.paid) continue;
+      const stageIndex = PIPELINE.indexOf(m.atStage);
+      if (currentStageIndex >= stageIndex) {
+        m.paid = true;
+        s.player.cash += m.payment;
+        if (pub) pub.relationship = clamp(pub.relationship + 2, -100, 100);
+        s.log.unshift({ week: s.week, kind: "publisher", text: `${pub?.name ?? "Publisher"} paid milestone ${m.atStage} for ${p.title}: $${m.payment.toLocaleString()}.` });
+      }
+    }
+
+    // Weekly marketing commit from publisher (only before launch)
+    if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
+      if (c.marketingCommit > 0 && s.week % 4 === 0) {
+        const amt = c.marketingCommit / 4;
+        p.marketingSpend += amt;
+        p.preLaunchHype = clamp(p.preLaunchHype + amt / 4000, 0, 100);
+      }
+    }
+
+    // Recoupment: publisher takes share of revenue until advance is paid back
+    if (p.stage === "launched" || p.stage === "postlaunch") {
+      const price = (p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60) * (releasePlanEffects(p).priceMult);
+      const weeklySales = expectedWeeklyUnits(s, p) * price;
+      c.recoupment += weeklySales * c.ipShare;
+    }
+
+    // Mood changes based on milestone timing and review outcome
+    if (p.stage === "launched" && p.reviewScore != null) {
+      if (p.reviewScore >= 80) c.mood = clamp(c.mood + 15, 0, 100);
+      else if (p.reviewScore >= 65) c.mood = clamp(c.mood + 5, 0, 100);
+      else if (p.reviewScore < 50) c.mood = clamp(c.mood - 15, 0, 100);
+      else c.mood = clamp(c.mood - 5, 0, 100);
+    }
+
+    // Milestone slippage hurts mood
+    if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
+      for (const m of c.milestones) {
+        if (m.paid) continue;
+        const stageIndex = PIPELINE.indexOf(m.atStage);
+        if (currentStageIndex >= stageIndex) continue; // not slipped
+        const expectedWeek = c.signedWeek + stageIndex * 12; // rough expected pace
+        if (s.week > expectedWeek + 8) {
+          c.mood = clamp(c.mood - 1, 0, 100);
+        }
+      }
+    }
+
+    // Low mood publisher can terminate support (rare)
+    if (c.mood <= 15 && ctx.rng.chance(0.05)) {
+      c.terminated = true;
+      if (pub) pub.relationship = clamp(pub.relationship - 10, -100, 100);
+      s.log.unshift({ week: s.week, kind: "publisher", text: `${pub?.name ?? "Publisher"} pulled support for ${p.title} (poor milestone performance).` });
+    }
+  }
+}
+
+
+// ---------- 6c. Platform holders & exclusivity deals ----------
+// Platform holders are active agents with relationship scores, market share,
+// and dev-kit gates. They offer exclusivity/marketing deals and reward loyalty.
+
+function totalInstallBaseForHolder(s: GameState, holder: PlatformHolder): number {
+  return holder.platforms.reduce((sum, pl) => sum + getPlatformConfig(pl).installBase, 0);
+}
+
+export function platformHolderSystem(s: GameState, ctx: SysCtx) {
+  // Recalc market share based on current install base.
+  const totalBase = s.platformHolders.reduce((sum, h) => sum + totalInstallBaseForHolder(s, h), 0);
+  for (const h of s.platformHolders) {
+    const share = totalBase > 0 ? (totalInstallBaseForHolder(s, h) / totalBase) * 100 : 100 / s.platformHolders.length;
+    h.marketShare = clamp(Math.round(share), 1, 100);
+  }
+
+  // Relationship decay if ignored; bump when dev kits owned.
+  if (s.week % 52 === 0 && s.week > 0) {
+    for (const h of s.platformHolders) {
+      if (h.devKitOwned) {
+        h.relationship = clamp(h.relationship + 1, 0, 100);
+      } else {
+        h.relationship = clamp(h.relationship - 0.5, 0, 100);
+      }
+    }
+  }
+
+  // Expire stale platform offers
+  s.platformOffers = s.platformOffers.filter(o => {
+    if (s.week > o.expiresWeek) {
+      const holder = s.platformHolders.find(h => h.id === o.holderId);
+      const p = s.projects.find(x => x.id === o.projectId);
+      if (holder && p) log(s, "platform", `${holder.name}'s offer for ${p.title} expired.`);
+      return false;
+    }
+    const p = s.projects.find(x => x.id === o.projectId);
+    if (!p || p.stage === "cancelled" || p.stage === "launched" || p.stage === "postlaunch") return false;
+    return true;
+  });
+
+  // Generate new platform offers (chance based on relationship + project quality)
+  if (!ctx.rng.chance(0.04)) return;
+  const candidate = s.projects.find(p =>
+    p.ownerStudioId === s.player.id &&
+    p.exclusivityPlatform == null &&
+    (p.stage === "prototype" || p.stage === "preprod" || p.stage === "production") &&
+    !s.platformOffers.some(o => o.projectId === p.id),
+  );
+  if (!candidate) return;
+  // Pick a holder that owns at least one of the selected platforms and has strong relationship
+  const eligible = s.platformHolders.filter(h => h.platforms.some(pl => candidate.selectedPlatforms.includes(pl)));
+  if (eligible.length === 0) return;
+  const holder = ctx.rng.pick(eligible);
+  const platform = ctx.rng.pick(holder.platforms.filter(pl => candidate.selectedPlatforms.includes(pl)));
+  const pReview = projectedReviewScore(s, candidate) ?? 60;
+  const repFactor = 0.5 + s.player.reputation / 100 + (s.player.prestigeScore / 1000) * 0.4;
+  const qualityBonus = (pReview - 60) / 100;
+  const baseCash = candidate.scope === "small" ? 10000 : candidate.scope === "medium" ? 30000 : candidate.scope === "large" ? 80000 : 150000;
+  const cash = Math.round(baseCash * (1 + qualityBonus) * repFactor);
+  const marketing = Math.round(cash * 0.3);
+  const kindRoll = ctx.rng.next();
+  const kind: PlatformOffer["kind"] = kindRoll < 0.45 ? "marketing-co-op" : kindRoll < 0.75 ? "timed-exclusivity" : "full-exclusivity";
+  const weeks = kind === "timed-exclusivity" ? ctx.rng.int(4, 12) : 0;
+  const offer: PlatformOffer = {
+    id: uid("poffer"),
+    holderId: holder.id,
+    projectId: candidate.id,
+    kind,
+    cashAdvance: cash,
+    marketingCommit: marketing,
+    weeksExclusive: weeks,
+    expiresWeek: s.week + 10,
+    relationshipGain: kind === "full-exclusivity" ? 8 : kind === "timed-exclusivity" ? 5 : 3,
+    platform,
+  };
+  s.platformOffers.push(offer);
+  log(s, "platform", `${holder.name} offered a ${kind.replace("-", " ")} deal for ${candidate.title} ($${cash.toLocaleString()}).`);
+}
+
+// Platform relationship / exclusivity multipliers applied to sales.
+function platformHolderMultiplier(s: GameState, p: Project): number {
+  let mult = 1;
+  if (!p.exclusivityPlatform) return mult;
+  const holder = s.platformHolders.find(h => h.platforms.includes(p.exclusivityPlatform!));
+  if (!holder) return mult;
+  // Relationship 0..100 -> +0..15% sales on that platform
+  mult += holder.relationship / 700;
+  return mult;
+}
+
 
 // ---------- 6b. Franchise + DLC system ----------
 
@@ -1743,4 +1904,52 @@ export function loanPaymentSystem(s: GameState, _ctx: SysCtx) {
   if (paidOff)   log(s, "publisher", `Repaid ${paidOff} loan${paidOff===1?"":"s"} in full.`);
   if (missed)    log(s, "publisher", `Missed ${missed} loan payment${missed===1?"":"s"} — reputation dented, balance grew.`);
   if (defaulted) log(s, "bankrupt", `Defaulted on ${defaulted} loan${defaulted===1?"":"s"} — reputation crushed.`);
+}
+
+// ---------- 16. Studio prestige ----------
+// Prestige is slow-building long-term cachet. It improves platform offers,
+// publisher advances, and unlocks tier upgrades. It never decays.
+export function studioPrestigeSystem(s: GameState, _ctx: SysCtx) {
+  let score = s.player.prestigeScore ?? 0;
+
+  // Base from shipped projects (high reviews, big sellers)
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (!s.player.shippedProjectIds.includes(p.id)) {
+      s.player.shippedProjectIds.push(p.id);
+      const reviewBonus = p.reviewScore != null ? Math.max(0, p.reviewScore - 60) * 5 : 0;
+      const unitsBonus = Math.min(200, p.unitsSold / 50000);
+      const exclusiveBonus = p.exclusivityPlatform ? 30 : 0;
+      score += 10 + reviewBonus + unitsBonus + exclusiveBonus;
+      if (p.reviewScore != null && p.reviewScore >= 90) {
+        score += 50;
+        log(s, "info", `${p.title} is a prestige-defining hit for ${s.player.name}.`);
+      }
+    }
+  }
+
+  // Awards add permanent prestige
+  for (const a of s.awards) {
+    if (a.isPlayer && a.studioName === s.player.name) {
+      const weight = a.category === "goty" ? 100 : a.category === "commercial" ? 60 : 40;
+      score += weight;
+    }
+  }
+
+  // Franchises add slow prestige
+  for (const f of s.franchises) {
+    if (f.ownerStudioId !== s.player.id) continue;
+    const hitCount = f.installmentProjectIds.filter(id => {
+      const p = s.projects.find(x => x.id === id);
+      return p && p.reviewScore != null && p.reviewScore >= 80;
+    }).length;
+    score += hitCount * 15;
+  }
+
+  // Platform relationships cap at +100
+  const holderBonus = s.platformHolders.reduce((sum, h) => sum + Math.max(0, h.relationship - 30), 0) / 10;
+  score += holderBonus;
+
+  s.player.prestigeScore = clamp(Math.round(score), 0, 1000);
 }
