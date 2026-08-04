@@ -76,6 +76,10 @@ export function migrate(state: any): GameState {
     }
     state.schemaVersion = 15;
   }
+  if (state.schemaVersion === 15) {
+    if (typeof state.player?.prestigeScore !== "number") state.player.prestigeScore = 0;
+    state.schemaVersion = 16;
+  }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
   }
