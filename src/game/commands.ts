@@ -373,13 +373,48 @@ export function launchCampaign(s: GameState, projectId: string, campaignType: Ma
 export function selectPlatforms(s: GameState, projectId: string, platforms: Platform[]) {
   const p = s.projects.find(x => x.id === projectId); if (!p) return;
   if (p.stage === "launched" || p.stage === "postlaunch" || p.stage === "cancelled") return;
-  // Validate platforms are available in this era
+  // Validate platforms are available in this era and player owns the dev kit
   const available = platformsAvailableInEra(s.market.era as any);
-  const valid = platforms.filter(pl => available.includes(pl));
+  const owned = new Set(s.player.devKits);
+  const valid = platforms.filter(pl => available.includes(pl) && owned.has(pl));
   if (valid.length === 0) return; // Must select at least one
   p.selectedPlatforms = valid;
   s.log.unshift({ week: s.week, kind: "info", text: `${p.title} platform selection updated: ${valid.join(", ")}.` });
 }
+
+export function buyDevKit(s: GameState, platform: Platform) {
+  const holder = getPlatformHolder(platform); if (!holder) return false;
+  if (s.player.devKits.includes(platform)) return true;
+  if (s.player.cash < holder.devKitCost) return false;
+  s.player.cash -= holder.devKitCost;
+  s.player.devKits.push(platform);
+  const h = s.platformHolders.find(x => x.id === holder.id);
+  if (h) { h.devKitOwned = true; h.relationship = clamp(h.relationship + 5, 0, 100); }
+  s.log.unshift({ week: s.week, kind: "platform", text: `Bought ${holder.name} dev kit for $${holder.devKitCost.toLocaleString()}.` });
+  return true;
+}
+
+export function acceptPlatformOffer(s: GameState, offerId: string) {
+  const offer = s.platformOffers.find(o => o.id === offerId); if (!offer) return;
+  const p = s.projects.find(x => x.id === offer.projectId); if (!p) return;
+  const holder = s.platformHolders.find(h => h.id === offer.holderId); if (!holder) return;
+  if (s.player.cash < 0) return;
+  p.exclusivityPlatform = offer.platform;
+  p.platformHypeBoost = clamp(p.platformHypeBoost + (offer.marketingCommit / 1000), 0, 100);
+  s.player.cash += offer.cashAdvance;
+  holder.relationship = clamp(holder.relationship + offer.relationshipGain, 0, 100);
+  s.platformOffers = s.platformOffers.filter(o => o.id !== offerId);
+  s.log.unshift({ week: s.week, kind: "platform", text: `${holder.name} signed ${offer.kind} deal for ${p.title} — $${offer.cashAdvance.toLocaleString()} advance.` });
+}
+
+export function rejectPlatformOffer(s: GameState, offerId: string) {
+  const offer = s.platformOffers.find(o => o.id === offerId); if (!offer) return;
+  const holder = s.platformHolders.find(h => h.id === offer.holderId);
+  if (holder) holder.relationship = clamp(holder.relationship - 3, 0, 100);
+  s.platformOffers = s.platformOffers.filter(o => o.id !== offerId);
+  if (holder) s.log.unshift({ week: s.week, kind: "platform", text: `Declined ${holder.name} platform offer.` });
+}
+
 
 export function licenseEngine(s: GameState, templateId: string) {
   const tpl = ENGINE_CATALOG.find((t) => t.id === templateId);
