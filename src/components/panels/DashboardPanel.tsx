@@ -33,9 +33,9 @@ export function DashboardPanel() {
       <KpiCard label="Cash" value={`$${Math.round(p.cash).toLocaleString()}`} sub={`Burn $${burn.toLocaleString()}/wk`} />
       <KpiCard label="Reputation" value={Math.round(p.reputation)} sub={<Progress value={p.reputation} className="mt-1.5 h-1.5" />} />
       <KpiCard
-        label="Fanbase"
-        value={ownedFranchises.length ? `${avgFanbase}` : "—"}
-        sub={topFr ? `${ownedFranchises.length} IP · top: ${topFr.name} ${Math.round(topFr.fanbase)}` : "No franchises yet"}
+        label="Prestige"
+        value={Math.round(p.prestigeScore)}
+        sub={<Progress value={p.prestigeScore / 10} className="mt-1.5 h-1.5" />}
       />
       <KpiCard label="Projects" value={`${active.length}`} sub={`${shipped.length} shipped`} />
 
