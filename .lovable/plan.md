@@ -1,93 +1,70 @@
-# Stability & UI Rebuild Plan
+# Next Big Steps: Console Relations & Publisher Contracts
 
-This is a large scope. I want to confirm the plan before spending tokens on a wall-to-wall rewrite, since the engine in `src/game/*` is working and the real pain points are (a) the monolithic `src/routes/index.tsx` page and (b) the lack of a real app shell. I'll keep the simulation engine intact and rebuild the UI layer + add stability guardrails.
+The simulation is now a credible beta: core loop, rival world, press, charts, finance, loans, staff development, and era-locked tech all function. The next big gap is that platforms and publishers are still **data, not simulated actors**. A professional studio would make them into active systems that drive decisions.
 
 ## Scope
 
-### 1. Stability guardrails (engine stays as-is)
-- Add `src/lib/loop-guard.ts`: dev-only render counter that warns if a component renders >20×/sec.
-- Wrap zustand selectors with `useShallow` everywhere; ban returning fresh objects from selectors.
-- Audit `src/routes/index.tsx` for: inline object/array props, `useEffect` writing state it depends on, derived state in `useState`. Convert to `useMemo` / `useCallback`.
-- Add `ErrorBoundary` components: `AppBoundary`, `PanelBoundary` (one wraps each panel so a single panel crash doesn't take down the app).
-- Single tick source: confirm `tick()` is only invoked from `advanceWeek` — no `setInterval` in components.
+### 1. Platform Holders & Console Relations (the main pillar)
+Turn the fictional platform configs into living entities with relationship scores, dev-kit costs, and lifecycle events.
 
-### 2. App shell (new layout)
-Replace the single-page dump with a real shell using shadcn `sidebar`:
+- New entity: `PlatformHolder` (Nakama, Helios, Vanta, Pixelworks, etc.) with fields:
+  - `relationship` 0..100 (player favor with the holder)
+  - `marketShare` 0..100 (current console strength)
+  - `devKitCost` one-time buy-in
+  - `activeConsoles` current and legacy platforms
+- Weekly `platformHolderSystem`:
+  - Market share shifts based on installed base, game quality, and era transitions
+  - Relationship slowly decays if ignored; rises when you ship well-reviewed games on their platform
+- Dev-kit gate: targeting a platform now requires buying (or already owning) its dev kit.
+- Exclusivity deals: platform holders can offer timed/full exclusivity with a cash advance, marketing co-op, and relationship gain.
+- Certification: each platform has a `certDifficulty` that adds weeks and a risk of failing cert (sent back to polish).
+- New UI: `/platforms` route with a relationship grid, dev-kit ownership, and active deal offers.
+- New Dashboard widget: "Platform Landscape" (market share + relationship bars).
 
-```text
-┌─ TopBar (studio · cash · week · energy · advance) ──────────┐
-├─ Sidebar ─┬─ Workspace ────────────────┬─ Inspector ────────┤
-│ Dashboard │                            │ Selected project / │
-│ Projects  │   Route outlet             │ staff details      │
-│ Studio    │                            │                    │
-│ Market    │                            │                    │
-│ Finance   │                            │                    │
-│ Log       │                            │                    │
-└───────────┴────────────────────────────┴────────────────────┤
-            └─ StatusBar (burn · runway · era · reputation) ──┘
-```
+### 2. Publisher Milestones & Contracts (the secondary pillar)
+The publisher offer system is a good start; now it needs to be a real contract that lives during development.
 
-New routes (file-based):
-- `/` → Dashboard (KPIs, active projects summary, recent log)
-- `/projects` → Project table + detail inspector
-- `/studio` → Staff roster + hire
-- `/market` → AI rivals + genre demand
-- `/finance` → Cashflow + marketing plans
-- `/log` → Full history
+- Convert `PublisherOffer` into an active `PublisherContract` once signed.
+- Contract terms:
+  - Advance already paid (cash now)
+  - Royalty split after recoupment
+  - Marketing commit per week
+  - Milestone schedule: prototype, vertical slice, alpha, beta, gold
+  - Penalty for missed milestones
+- Weekly `publisherContractSystem`:
+  - Checks milestones and updates publisher mood
+  - Pays marketing commit
+  - Triggers publisher intervention (extra demands, reduced support) if milestones slip
+- Contract negotiation mini-flow before signing:
+  - Player can haggle on advance, royalty, IP share, marketing, milestones
+  - Each term has a "publisher acceptance" chance based on player reputation and project hype
+- UI: dedicated contract card in the Project inspector, plus publisher mood icons on the Dashboard.
 
-### 3. UI density & safety
-- Global CSS in `src/styles.css`: `*{min-width:0}` on flex children pattern via utility class `.min-w-0`, `overflow-wrap:anywhere` on text containers.
-- Typography scale tokens: `--text-title / section / body / meta / label`.
-- Replace oversized cards with compact `Table` rows + Inspector pattern.
-- Each panel owns its scroll (`overflow-auto` on panel body, never on `body`).
+### 3. Supporting polish & tuning
+- Add a `/platforms` route to the `AppShell` navigation.
+- Update `NewProjectDialog` to show dev-kit requirements and platform-holder relationship impact.
+- Add tooltips to the Release dialog explaining exclusivity and platform-fit.
+- Save schema bump to v14 (new platform holder + active contract arrays).
+- Migration path: existing saves get baseline relationship values and no active contracts.
 
-### 4. Component architecture
-- Split `src/routes/index.tsx` into:
-  - `src/components/app/AppShell.tsx`
-  - `src/components/app/TopBar.tsx`, `Sidebar.tsx`, `StatusBar.tsx`
-  - `src/components/panels/ProjectsPanel.tsx`, `ProjectInspector.tsx`, `StaffPanel.tsx`, `MarketPanel.tsx`, `FinancePanel.tsx`, `LogPanel.tsx`, `DashboardPanel.tsx`
-  - Existing dialogs (NewProject, ReleaseMarketing, Features) move to `src/components/dialogs/`
-- Container vs display split: panels read store via narrow selectors; row/card components are pure props-in.
-
-### 5. What I will NOT do (out of scope for one pass)
-- Rewriting the simulation engine (`src/game/*`) — it works; touching it now risks regressions on top of a UI rebuild.
-- Custom render profiler / dependency graph viewer — React DevTools already does this; building one in-app is weeks of work.
-- Virtualized lists — current data sizes (≤ ~50 projects, ~20 staff) don't need it; can add later if perf shows up.
-- Strict-mode TS config changes that would fail the existing codebase build (project already uses `strict: true`).
-
-## Technical details
-
-**Loop-guard hook** (`src/lib/loop-guard.ts`):
-```ts
-export function useRenderGuard(name: string, limit = 20) {
-  if (!import.meta.env.DEV) return;
-  const ref = useRef<{count:number; t:number}>({count:0, t:performance.now()});
-  ref.current.count++;
-  const dt = performance.now() - ref.current.t;
-  if (dt > 1000) { ref.current = {count:0, t:performance.now()}; }
-  else if (ref.current.count > limit) console.warn(`[loop] ${name} rendered ${ref.current.count}× in ${dt.toFixed(0)}ms`);
-}
-```
-
-**Selector pattern** — replace `useGame(s => s.state)` (returns whole state) with narrow:
-```ts
-const projects = useGame(useShallow(s => s.state?.projects ?? []));
-const cash = useGame(s => s.state?.player.cash ?? 0);
-```
-
-**Error boundary** — class component wrapping each panel; renders fallback card with retry.
-
-**Shell** — use shadcn `SidebarProvider` + `Sidebar` (already in deps). Routes nested under a layout route `src/routes/_app.tsx` that renders the shell + `<Outlet/>`.
+## Out of scope for this pass
+- Multiplayer or online service simulation (live-service is already genre-level).
+- Full office/culture management (staff system is already deep enough).
+- Graphical map or 3D representations.
+- Save-to-cloud / backend (keep local JSON export).
 
 ## Validation
 - `bun run typecheck` clean
-- Open each route, advance 50 weeks, confirm no console errors
-- Resize viewport 320 → 1920, no clipping/overlap
-- Crash one panel intentionally to verify boundary
+- Start a new studio, advance 3 years, verify platform share and relationship numbers move
+- Sign a publisher contract and miss a milestone; verify penalty and mood change
+- Resize to 393px; Platform Landscape widget and `/platforms` panel render without clipping
 
-## Estimated file changes
-~15 new files, ~5 edits. No engine files touched.
+## Estimated changes
+- New files: `src/components/panels/PlatformsPanel.tsx`, `src/routes/platforms.tsx`, contract sub-components in `ProjectsPanel.tsx`
+- Edits: `src/game/types.ts`, `src/game/data.ts`, `src/game/systems.ts`, `src/game/tick.ts`, `src/game/persistence.ts`, `src/components/app/AppShell.tsx`, `src/components/dialogs/NewProjectDialog.tsx`, `src/components/dialogs/ReleaseDialog.tsx`, `src/components/panels/DashboardPanel.tsx`
+- Schema bump: v14
 
----
-
-**Confirm and I'll execute.** If you want me to also touch the simulation engine (e.g. the render-counter overlay you mentioned, or rewriting tick to RAF), say so and I'll add it — but I'd rather land the UI rebuild first since that's where the actual instability lives.
+## Order
+1. Platform holders and dev-kit system (biggest impact, leverages existing platform data).
+2. Publisher contracts and milestones (builds on top of existing offer queue).
+3. UI/routes and polish.
