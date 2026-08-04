@@ -393,8 +393,32 @@ export interface PlatformConfig {
 
 export interface LogEntry {
   week: number;
-  kind: "info" | "ship" | "review" | "hire" | "fire" | "event" | "bankrupt" | "rival" | "publisher" | "era";
+  kind: "info" | "ship" | "review" | "hire" | "fire" | "event" | "bankrupt" | "rival" | "publisher" | "era" | "platform";
   text: string;
+}
+
+export interface PlatformHolder {
+  id: string;          // stable ID: nakama, helios, vanta, pixelworks, pocket, veil
+  name: string;
+  platforms: Platform[];
+  relationship: number; // 0..100; player favor with this holder
+  marketShare: number;  // 0..100; current strength among active platforms
+  devKitCost: number;   // one-time buy-in to target their platforms
+  devKitOwned: boolean; // player has purchased the dev kit
+  color?: string;       // UI accent color
+}
+
+export interface PlatformOffer {
+  id: string;
+  holderId: string;
+  projectId: string;
+  kind: "timed-exclusivity" | "full-exclusivity" | "marketing-co-op";
+  cashAdvance: number;
+  marketingCommit: number; // per week during pre-launch campaign
+  weeksExclusive: number; // 0 for full / marketing co-op
+  expiresWeek: number;
+  relationshipGain: number; // 0..100 on signing
+  platform: Platform;     // which platform slot the deal covers
 }
 
 export interface GameEvent {
