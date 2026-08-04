@@ -94,6 +94,27 @@ export function DashboardPanel() {
 
       <Card className="p-4 md:col-span-2 min-w-0">
         <div className="flex items-baseline justify-between mb-2">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Platform relations</div>
+          <Link to="/platforms" className="text-[10px] text-muted-foreground hover:text-foreground underline">Manage kits →</Link>
+        </div>
+        <ul className="text-sm space-y-1">
+          {state.platformHolders.slice(0, 6).map((h) => (
+            <li key={h.id} className="flex items-center gap-2 min-w-0">
+              <span className="font-medium truncate">{h.name}</span>
+              <span className="text-xs text-muted-foreground ml-auto">{h.devKitOwned ? "Kit" : "No kit"}</span>
+              <span className="text-xs font-mono text-muted-foreground shrink-0">{Math.round(h.relationship)}/100</span>
+            </li>
+          ))}
+        </ul>
+        {state.platformOffers.length > 0 && (
+          <div className="mt-2 text-xs text-muted-foreground">
+            {state.platformOffers.length} active offer{state.platformOffers.length > 1 ? "s" : ""} pending
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="flex items-baseline justify-between mb-2">
           <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Top of the charts</div>
           <Link to="/market" className="text-[10px] text-muted-foreground hover:text-foreground underline">All charts →</Link>
         </div>
