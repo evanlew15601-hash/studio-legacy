@@ -1905,3 +1905,51 @@ export function loanPaymentSystem(s: GameState, _ctx: SysCtx) {
   if (missed)    log(s, "publisher", `Missed ${missed} loan payment${missed===1?"":"s"} — reputation dented, balance grew.`);
   if (defaulted) log(s, "bankrupt", `Defaulted on ${defaulted} loan${defaulted===1?"":"s"} — reputation crushed.`);
 }
+
+// ---------- 16. Studio prestige ----------
+// Prestige is slow-building long-term cachet. It improves platform offers,
+// publisher advances, and unlocks tier upgrades. It never decays.
+export function studioPrestigeSystem(s: GameState, _ctx: SysCtx) {
+  let score = s.player.prestigeScore ?? 0;
+
+  // Base from shipped projects (high reviews, big sellers)
+  for (const p of s.projects) {
+    if (p.ownerStudioId !== s.player.id) continue;
+    if (p.stage !== "launched" && p.stage !== "postlaunch") continue;
+    if (!s.player.shippedProjectIds.includes(p.id)) {
+      s.player.shippedProjectIds.push(p.id);
+      const reviewBonus = p.reviewScore != null ? Math.max(0, p.reviewScore - 60) * 5 : 0;
+      const unitsBonus = Math.min(200, p.unitsSold / 50000);
+      const exclusiveBonus = p.exclusivityPlatform ? 30 : 0;
+      score += 10 + reviewBonus + unitsBonus + exclusiveBonus;
+      if (p.reviewScore != null && p.reviewScore >= 90) {
+        score += 50;
+        log(s, "info", `${p.title} is a prestige-defining hit for ${s.player.name}.`);
+      }
+    }
+  }
+
+  // Awards add permanent prestige
+  for (const a of s.awards) {
+    if (a.isPlayer && a.studioName === s.player.name) {
+      const weight = a.category === "goty" ? 100 : a.category === "commercial" ? 60 : 40;
+      score += weight;
+    }
+  }
+
+  // Franchises add slow prestige
+  for (const f of s.franchises) {
+    if (f.ownerStudioId !== s.player.id) continue;
+    const hitCount = f.installmentProjectIds.filter(id => {
+      const p = s.projects.find(x => x.id === id);
+      return p && p.reviewScore != null && p.reviewScore >= 80;
+    }).length;
+    score += hitCount * 15;
+  }
+
+  // Platform relationships cap at +100
+  const holderBonus = s.platformHolders.reduce((sum, h) => sum + Math.max(0, h.relationship - 30), 0) / 10;
+  score += holderBonus;
+
+  s.player.prestigeScore = clamp(Math.round(score), 0, 1000);
+}
