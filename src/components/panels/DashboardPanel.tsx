@@ -39,6 +39,15 @@ export function DashboardPanel() {
       />
       <KpiCard label="Projects" value={`${active.length}`} sub={`${shipped.length} shipped`} />
 
+      <Card className="p-4 md:col-span-2 min-w-0">
+        <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Franchise IP</div>
+        {ownedFranchises.length ? (
+          <div>
+            <div className="text-2xl font-semibold">{ownedFranchises.length}</div>
+            <div className="text-xs text-muted-foreground">{avgFanbase} avg fanbase · top {topFr?.name}</div>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">No franchises yet. Ship a hit to build one.</p>}
+      </Card>
 
       <Card className="p-4 md:col-span-2 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Active projects</div>
