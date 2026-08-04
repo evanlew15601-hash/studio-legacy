@@ -320,6 +320,7 @@ export interface PlayerStudio {
   cash: number;
   weeklyOverhead: number;       // office, licenses
   reputation: number;           // 0..100
+  prestigeScore: number;        // 0..1000 long-term studio cachet (awards, exclusives, hits)
   identityVector: Record<IdentityTag, number>;
   energy: number;               // current weekly executive attention
   energyMax: number;
