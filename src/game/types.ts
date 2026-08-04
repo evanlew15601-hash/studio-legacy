@@ -162,6 +162,9 @@ export interface Project {
   dlcs: DLC[];
   // Sales-tail multipliers applied each week (decay slowly)
   fanbaseBoost: number; // 0..1 residual carryover from franchise fanbase at launch
+  // Platform relations
+  exclusivityPlatform: Platform | null; // platform paying for exclusivity
+  platformHypeBoost: number; // 0..100 bonus hype from platform co-op
   // Weekly production diary — random events during active development stages.
   // Bounded (~last 20) to keep saves small. Derived nowhere else; mutated in-place.
   productionEvents: ProductionEvent[];
