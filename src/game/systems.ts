@@ -1082,6 +1082,60 @@ export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
 // Back-compat alias for tick.ts
 export const publisherSystem = publisherOfferSystem;
 
+export function publisherContractSystem(s: GameState, ctx: SysCtx) {
+  for (const c of s.contracts) {
+    if (c.terminated) continue;
+    const p = s.projects.find(x => x.id === c.projectId);
+    if (!p) { c.terminated = true; continue; }
+    const pub = s.publishers.find(x => x.id === c.publisherId);
+
+    // Weekly marketing commit from publisher (only before launch)
+    if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
+      if (c.marketingCommit > 0 && s.week % 4 === 0) {
+        const amt = Math.min(c.marketingCommit / 4, s.player.cash + c.marketingCommit / 4);
+        p.marketingSpend += amt;
+        p.preLaunchHype = clamp(p.preLaunchHype + amt / 4000, 0, 100);
+      }
+    }
+
+    // Recoupment: publisher takes share of revenue until advance is paid back
+    if (p.stage === "launched" || p.stage === "postlaunch") {
+      // This is a no-op accounting pass because salesSystem already applies ipShare.
+      // We track recoupment for publisher mood logic.
+      const weeklySales = expectedWeeklyUnits(s, p) * 35; // rough avg price
+      c.recoupment += weeklySales * c.ipShare;
+    }
+
+    // Mood changes based on milestone timing and review outcome
+    if (p.stage === "launched" && p.reviewScore != null) {
+      if (p.reviewScore >= 80) c.mood = clamp(c.mood + 15, 0, 100);
+      else if (p.reviewScore >= 65) c.mood = clamp(c.mood + 5, 0, 100);
+      else if (p.reviewScore < 50) c.mood = clamp(c.mood - 15, 0, 100);
+      else c.mood = clamp(c.mood - 5, 0, 100);
+    }
+
+    // Milestone slippage hurts mood
+    if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
+      const reached = PIPELINE.indexOf(p.stage);
+      for (const m of c.milestones) {
+        if (m.paid) continue;
+        const target = PIPELINE.indexOf(m.atStage);
+        if (reached >= target && s.week > c.signedWeek + (target - PIPELINE.indexOf("preprod")) + 8) {
+          c.mood = clamp(c.mood - 2, 0, 100);
+        }
+      }
+    }
+
+    // Low mood publisher can terminate support (rare)
+    if (c.mood <= 15 && ctx.rng.chance(0.05)) {
+      c.terminated = true;
+      if (pub) pub.relationship = clamp(pub.relationship - 10, -100, 100);
+      s.log.unshift({ week: s.week, kind: "publisher", text: `${pub?.name ?? "Publisher"} pulled support for ${p.title} (poor milestone performance).` });
+    }
+  }
+}
+
+
 // ---------- 6c. Platform holders & exclusivity deals ----------
 // Platform holders are active agents with relationship scores, market share,
 // and dev-kit gates. They offer exclusivity/marketing deals and reward loyalty.
