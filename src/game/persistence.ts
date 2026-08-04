@@ -3,7 +3,7 @@ import { GameState } from "./types";
 import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY, ARCHETYPE_QUALITY_CEILING, defaultReleasePlan, defaultPlatformHolders } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 15;
+export const CURRENT_SCHEMA = 16;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
