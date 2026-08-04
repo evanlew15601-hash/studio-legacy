@@ -947,8 +947,9 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
     }
     if (competitors > 0) crowding = Math.max(0.55, 1 - competitors * 0.15);
   }
-  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult);
+  return Math.max(0, peak * decay * opening * dlcTailMult * crowding * rp.unitsMult * rp.tailMult * platformHolderMultiplier(s, p));
 }
+
 
 export function salesSystem(s: GameState, ctx: SysCtx) {
   let weekUnitsTotal = 0;
