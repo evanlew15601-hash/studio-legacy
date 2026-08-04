@@ -33,6 +33,9 @@ interface Store {
   setPatchPolicy: (projectId: string, policy: "none" | "small" | "major") => void;
   acceptPublisherOffer: (offerId: string) => void;
   rejectPublisherOffer: (offerId: string) => void;
+  buyDevKit: (platform: Platform) => void;
+  acceptPlatformOffer: (offerId: string) => void;
+  rejectPlatformOffer: (offerId: string) => void;
   startSequel: (franchiseId: string, opts: { title?: string; scope?: any; platforms?: Platform[]; engineId?: string | null }) => void;
   renameFranchise: (franchiseId: string, name: string) => void;
   renameProject: (projectId: string, title: string) => void;
