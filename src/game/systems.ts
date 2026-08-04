@@ -160,6 +160,8 @@ export function genProject(rng: RngCtx, week: number, opts: {
     dlcs: [],
     fanbaseBoost: 0,
     productionEvents: [],
+    exclusivityPlatform: null,
+    platformHypeBoost: 0,
   };
 }
 
