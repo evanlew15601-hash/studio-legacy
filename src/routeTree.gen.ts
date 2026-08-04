@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as PressRouteImport } from './routes/press'
+import { Route as PlatformsRouteImport } from './routes/platforms'
 import { Route as NewGameRouteImport } from './routes/new-game'
 import { Route as MarketRouteImport } from './routes/market'
 import { Route as LogRouteImport } from './routes/log'
@@ -34,6 +35,11 @@ const ProjectsRoute = ProjectsRouteImport.update({
 const PressRoute = PressRouteImport.update({
   id: '/press',
   path: '/press',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PlatformsRoute = PlatformsRouteImport.update({
+  id: '/platforms',
+  path: '/platforms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewGameRoute = NewGameRouteImport.update({
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/platforms': typeof PlatformsRoute
   '/press': typeof PressRoute
   '/projects': typeof ProjectsRoute
   '/staff': typeof StaffRoute
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/platforms': typeof PlatformsRoute
   '/press': typeof PressRoute
   '/projects': typeof ProjectsRoute
   '/staff': typeof StaffRoute
@@ -113,6 +121,7 @@ export interface FileRoutesById {
   '/log': typeof LogRoute
   '/market': typeof MarketRoute
   '/new-game': typeof NewGameRoute
+  '/platforms': typeof PlatformsRoute
   '/press': typeof PressRoute
   '/projects': typeof ProjectsRoute
   '/staff': typeof StaffRoute
@@ -128,6 +137,7 @@ export interface FileRouteTypes {
     | '/log'
     | '/market'
     | '/new-game'
+    | '/platforms'
     | '/press'
     | '/projects'
     | '/staff'
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
     | '/log'
     | '/market'
     | '/new-game'
+    | '/platforms'
     | '/press'
     | '/projects'
     | '/staff'
@@ -154,6 +165,7 @@ export interface FileRouteTypes {
     | '/log'
     | '/market'
     | '/new-game'
+    | '/platforms'
     | '/press'
     | '/projects'
     | '/staff'
@@ -168,6 +180,7 @@ export interface RootRouteChildren {
   LogRoute: typeof LogRoute
   MarketRoute: typeof MarketRoute
   NewGameRoute: typeof NewGameRoute
+  PlatformsRoute: typeof PlatformsRoute
   PressRoute: typeof PressRoute
   ProjectsRoute: typeof ProjectsRoute
   StaffRoute: typeof StaffRoute
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/press'
       fullPath: '/press'
       preLoaderRoute: typeof PressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/platforms': {
+      id: '/platforms'
+      path: '/platforms'
+      fullPath: '/platforms'
+      preLoaderRoute: typeof PlatformsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new-game': {
@@ -264,6 +284,7 @@ const rootRouteChildren: RootRouteChildren = {
   LogRoute: LogRoute,
   MarketRoute: MarketRoute,
   NewGameRoute: NewGameRoute,
+  PlatformsRoute: PlatformsRoute,
   PressRoute: PressRoute,
   ProjectsRoute: ProjectsRoute,
   StaffRoute: StaffRoute,
