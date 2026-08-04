@@ -58,7 +58,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 15,
+    schemaVersion: 16,
     seed,
     rngState: 0,
     week: 0,
@@ -71,6 +71,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
       cash: preset.cash,
       weeklyOverhead: preset.weeklyOverhead,
       reputation: preset.reputation,
+      prestigeScore: 0,
       identityVector: { "experimental":0,"reliable-rpg":0,"live-service":0,"narrative":0,"buggy-ambitious":0,"polished":0,"innovator":0,"franchise":0 },
       energy: preset.energyMax,
       energyMax: preset.energyMax,
