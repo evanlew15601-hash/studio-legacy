@@ -36,6 +36,7 @@ export function tick(s: GameState): GameState {
   competitorLifecycleSystem(s, ctx);
   chartsSystem(s, ctx);
   awardsSystem(s, ctx);
+  studioPrestigeSystem(s, ctx);
   eventSystem(s, ctx);
   tierUpgradeSystem(s, ctx);
   financeSystem(s, ctx);
