@@ -35,7 +35,7 @@ export function NewProjectDialog() {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [engineId, setEngineId] = useState<string>("");
 
-  const availablePlatforms = useMemo(() => platformsAvailableInEra(era), [era]);
+  const availablePlatforms = useMemo(() => platformsAvailableInEra(era).filter((p) => devKits.includes(p)), [era, devKits]);
   const baseDefs = useMemo(() => baseFeaturesFor(genre, scope, era), [genre, scope, era]);
   const extraDefs = useMemo(
     () => researchableFeaturesFor(genre, era, baseDefs.map((d) => d.id)),
