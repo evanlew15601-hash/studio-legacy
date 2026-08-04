@@ -195,6 +195,31 @@ export function DashboardPanel() {
         </Card>
       )}
 
+      {state.platformOffers.length > 0 && (
+        <Card className="p-4 md:col-span-4 min-w-0">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Platform offers ({state.platformOffers.length})</div>
+          <ul className="text-sm divide-y divide-border">
+            {state.platformOffers.map((o) => {
+              const holder = state.platformHolders.find((x) => x.id === o.holderId);
+              const proj = state.projects.find((x) => x.id === o.projectId);
+              if (!holder || !proj) return null;
+              return (
+                <li key={o.id} className="py-2 flex flex-wrap items-center gap-2 min-w-0">
+                  <div className="flex-1 min-w-[14rem]">
+                    <div className="font-medium truncate">{holder.name} → {proj.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      ${o.cashAdvance.toLocaleString()} advance · ${o.marketingCommit.toLocaleString()} mkt · {o.kind.replace("-", " ")} · expires w{o.expiresWeek}
+                    </div>
+                  </div>
+                  <Button size="sm" onClick={() => acceptPlatformOffer(o.id)}>Sign</Button>
+                  <Button size="sm" variant="outline" onClick={() => rejectPlatformOffer(o.id)}>Decline</Button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
       <Card className="p-4 md:col-span-4 min-w-0">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Recent activity</div>
         <ul className="text-sm space-y-1 max-h-64 overflow-auto">
