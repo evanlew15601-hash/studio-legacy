@@ -3,7 +3,7 @@ import { GameState } from "./types";
 import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY, ARCHETYPE_QUALITY_CEILING, defaultReleasePlan, defaultPlatformHolders } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 14;
+export const CURRENT_SCHEMA = 15;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -58,6 +58,22 @@ export function migrate(state: any): GameState {
     }
     for (const p of state.projects ?? []) if (!p.releasePlan) p.releasePlan = defaultReleasePlan();
     state.schemaVersion = 14;
+  }
+  if (state.schemaVersion === 14) {
+    // Platform holders & dev kit system introduced in v15.
+    if (!Array.isArray(state.platformHolders)) state.platformHolders = defaultPlatformHolders();
+    if (!Array.isArray(state.platformOffers)) state.platformOffers = [];
+    if (!Array.isArray(state.player?.devKits)) state.player.devKits = ["pc"];
+    for (const p of state.projects ?? []) {
+      if (!p.exclusivityPlatform) p.exclusivityPlatform = null;
+      if (typeof p.platformHypeBoost !== "number") p.platformHypeBoost = 0;
+    }
+    for (const h of state.platformHolders ?? []) {
+      if (typeof h.marketShare !== "number") h.marketShare = 10;
+      if (typeof h.relationship !== "number") h.relationship = 30;
+      if (typeof h.devKitOwned !== "boolean") h.devKitOwned = h.id === "pixelworks";
+    }
+    state.schemaVersion = 15;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
