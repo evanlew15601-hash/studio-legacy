@@ -173,15 +173,37 @@ export function ReleaseDialog({ projectId }: { projectId: string }) {
               </div>
             </div>
           )}
-          {launched && (
-            <div>
-              <Label className="text-xs">Weekly drip ($/wk)</Label>
-              <Input type="number" min={0} step={1000} value={weekly}
-                onChange={(e) => setWeekly(Math.max(0, Number(e.target.value) || 0))} />
+          {project.exclusivityPlatform && (
+            <div className="rounded border border-emerald-500/50 bg-emerald-500/10 p-2.5 text-xs">
+              <div className="font-medium text-emerald-400 mb-1">
+                Exclusivity deal active · {state.platformHolders.find(h => h.platforms.includes(project.exclusivityPlatform!))?.name ?? project.exclusivityPlatform}
+              </div>
+              <div className="text-muted-foreground">
+                Platform relationship grants a sales boost on this platform. Make sure the release plan matches the deal expectations.
+              </div>
             </div>
           )}
 
-          {!launched && (
+          {project.publisherId && (
+            <div className="rounded border border-blue-500/50 bg-blue-500/10 p-2.5 text-xs">
+              <div className="font-medium text-blue-400 mb-1">
+                Publisher contract · {state.publishers.find(p => p.id === project.publisherId)?.name ?? "Publisher"}
+              </div>
+              {(() => {
+                const contract = state.contracts.find(c => c.projectId === project.id);
+                if (!contract) return <div className="text-muted-foreground">No active contract details.</div>;
+                return (
+                  <div className="space-y-1 text-muted-foreground">
+                    <div>Mood: {Math.round(contract.mood)}/100 · Recoupment: ${Math.round(contract.recoupment).toLocaleString()} / ${contract.advance.toLocaleString()} advance</div>
+                    <div>Milestones: {contract.milestones.map(m => `${m.atStage} ${m.paid ? "✓" : "○"}`).join(" · ")}</div>
+                    <div>IP share: {Math.round(contract.ipShare * 100)}% · Marketing commit: ${contract.marketingCommit.toLocaleString()}</div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          <div className="rounded border border-border p-3 min-w-0">
             <Section title="Pre-release program" hint="Era-appropriate ways to put the game in front of players before launch.">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {preOpts.map((o) => (
