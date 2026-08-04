@@ -1205,7 +1205,7 @@ export function platformHolderSystem(s: GameState, ctx: SysCtx) {
   const holder = ctx.rng.pick(eligible);
   const platform = ctx.rng.pick(holder.platforms.filter(pl => candidate.selectedPlatforms.includes(pl)));
   const pReview = projectedReviewScore(s, candidate) ?? 60;
-  const repFactor = 0.5 + s.player.reputation / 100;
+  const repFactor = 0.5 + s.player.reputation / 100 + (s.player.prestigeScore / 1000) * 0.4;
   const qualityBonus = (pReview - 60) / 100;
   const baseCash = candidate.scope === "small" ? 10000 : candidate.scope === "medium" ? 30000 : candidate.scope === "large" ? 80000 : 150000;
   const cash = Math.round(baseCash * (1 + qualityBonus) * repFactor);
