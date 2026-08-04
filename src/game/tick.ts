@@ -6,7 +6,7 @@ import {
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
   engineSystem, postLaunchPatchSystem, franchiseAndDlcSystem, industryMilestoneSystem,
   chartsSystem, awardsSystem, productionEventsSystem, loanPaymentSystem,
-  platformHolderSystem,
+  platformHolderSystem, studioPrestigeSystem,
 } from "./systems";
 
 // Run one in-game week. Mutates state in place.
