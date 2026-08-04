@@ -1082,6 +1082,97 @@ export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
 // Back-compat alias for tick.ts
 export const publisherSystem = publisherOfferSystem;
 
+// ---------- 6c. Platform holders & exclusivity deals ----------
+// Platform holders are active agents with relationship scores, market share,
+// and dev-kit gates. They offer exclusivity/marketing deals and reward loyalty.
+
+function totalInstallBaseForHolder(s: GameState, holder: PlatformHolder): number {
+  return holder.platforms.reduce((sum, pl) => sum + getPlatformConfig(pl).installBase, 0);
+}
+
+export function platformHolderSystem(s: GameState, ctx: SysCtx) {
+  // Recalc market share based on current install base.
+  const totalBase = s.platformHolders.reduce((sum, h) => sum + totalInstallBaseForHolder(s, h), 0);
+  for (const h of s.platformHolders) {
+    const share = totalBase > 0 ? (totalInstallBaseForHolder(s, h) / totalBase) * 100 : 100 / s.platformHolders.length;
+    h.marketShare = clamp(Math.round(share), 1, 100);
+  }
+
+  // Relationship decay if ignored; bump when dev kits owned.
+  if (s.week % 52 === 0 && s.week > 0) {
+    for (const h of s.platformHolders) {
+      if (h.devKitOwned) {
+        h.relationship = clamp(h.relationship + 1, 0, 100);
+      } else {
+        h.relationship = clamp(h.relationship - 0.5, 0, 100);
+      }
+    }
+  }
+
+  // Expire stale platform offers
+  s.platformOffers = s.platformOffers.filter(o => {
+    if (s.week > o.expiresWeek) {
+      const holder = s.platformHolders.find(h => h.id === o.holderId);
+      const p = s.projects.find(x => x.id === o.projectId);
+      if (holder && p) log(s, "platform", `${holder.name}'s offer for ${p.title} expired.`);
+      return false;
+    }
+    const p = s.projects.find(x => x.id === o.projectId);
+    if (!p || p.stage === "cancelled" || p.stage === "launched" || p.stage === "postlaunch") return false;
+    return true;
+  });
+
+  // Generate new platform offers (chance based on relationship + project quality)
+  if (!ctx.rng.chance(0.04)) return;
+  const candidate = s.projects.find(p =>
+    p.ownerStudioId === s.player.id &&
+    p.exclusivityPlatform == null &&
+    (p.stage === "prototype" || p.stage === "preprod" || p.stage === "production") &&
+    !s.platformOffers.some(o => o.projectId === p.id),
+  );
+  if (!candidate) return;
+  // Pick a holder that owns at least one of the selected platforms and has strong relationship
+  const eligible = s.platformHolders.filter(h => h.platforms.some(pl => candidate.selectedPlatforms.includes(pl)));
+  if (eligible.length === 0) return;
+  const holder = ctx.rng.pick(eligible);
+  const platform = ctx.rng.pick(holder.platforms.filter(pl => candidate.selectedPlatforms.includes(pl)));
+  const pReview = projectedReviewScore(s, candidate) ?? 60;
+  const repFactor = 0.5 + s.player.reputation / 100;
+  const qualityBonus = (pReview - 60) / 100;
+  const baseCash = candidate.scope === "small" ? 10000 : candidate.scope === "medium" ? 30000 : candidate.scope === "large" ? 80000 : 150000;
+  const cash = Math.round(baseCash * (1 + qualityBonus) * repFactor);
+  const marketing = Math.round(cash * 0.3);
+  const kindRoll = ctx.rng.next();
+  const kind: PlatformOffer["kind"] = kindRoll < 0.45 ? "marketing-co-op" : kindRoll < 0.75 ? "timed-exclusivity" : "full-exclusivity";
+  const weeks = kind === "timed-exclusivity" ? ctx.rng.int(4, 12) : 0;
+  const offer: PlatformOffer = {
+    id: uid("poffer"),
+    holderId: holder.id,
+    projectId: candidate.id,
+    kind,
+    cashAdvance: cash,
+    marketingCommit: marketing,
+    weeksExclusive: weeks,
+    expiresWeek: s.week + 10,
+    relationshipGain: kind === "full-exclusivity" ? 8 : kind === "timed-exclusivity" ? 5 : 3,
+    platform,
+  };
+  s.platformOffers.push(offer);
+  log(s, "platform", `${holder.name} offered a ${kind.replace("-", " ")} deal for ${candidate.title} ($${cash.toLocaleString()}).`);
+}
+
+// Platform relationship / exclusivity multipliers applied to sales.
+function platformHolderMultiplier(s: GameState, p: Project): number {
+  let mult = 1;
+  if (!p.exclusivityPlatform) return mult;
+  const holder = s.platformHolders.find(h => h.platforms.includes(p.exclusivityPlatform!));
+  if (!holder) return mult;
+  // Relationship 0..100 -> +0..15% sales on that platform
+  mult += holder.relationship / 700;
+  return mult;
+}
+
+
 // ---------- 6b. Franchise + DLC system ----------
 
 export function franchiseAndDlcSystem(s: GameState, _ctx: SysCtx) {
