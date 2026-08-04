@@ -203,7 +203,7 @@ export function ReleaseDialog({ projectId }: { projectId: string }) {
             </div>
           )}
 
-          <div className="rounded border border-border p-3 min-w-0">
+          {!launched && (
             <Section title="Pre-release program" hint="Era-appropriate ways to put the game in front of players before launch.">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                 {preOpts.map((o) => (
