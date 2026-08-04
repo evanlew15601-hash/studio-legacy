@@ -325,6 +325,7 @@ export interface PlayerStudio {
   energyMax: number;
   shippedProjectIds: string[];
   founded: number;              // week
+  devKits: Platform[];          // platforms the player has bought dev kits for
 }
 
 export type AIStudioArchetype =
