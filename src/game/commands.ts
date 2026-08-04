@@ -58,7 +58,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 12,
+    schemaVersion: 15,
     seed,
     rngState: 0,
     week: 0,
@@ -76,6 +76,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
       energyMax: preset.energyMax,
       shippedProjectIds: [],
       founded: 0,
+      devKits: ["pc"],
     },
     staff,
     projects: [],
@@ -98,6 +99,8 @@ export function createNewGame(opts: NewGameOptions): GameState {
     charts: [],
     awards: [],
     loans: [],
+    platformHolders: defaultPlatformHolders(),
+    platformOffers: [],
     gameOver: false,
   };
 
