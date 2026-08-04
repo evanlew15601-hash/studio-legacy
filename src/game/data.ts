@@ -449,6 +449,26 @@ export function getPlatformConfig(platform: Platform): import("./types").Platfor
   return base as import("./types").PlatformConfig;
 }
 
+// ---------- Platform Holders (fictional manufacturers) ----------
+// Each platform slot belongs to a fictional manufacturer. Buying a dev kit
+// unlocks the ability to target any of their current or future consoles.
+export const PLATFORM_HOLDERS: import("./types").PlatformHolder[] = [
+  { id: "pixelworks", name: "Pixelworks", platforms: ["pc"], relationship: 50, marketShare: 20, devKitCost: 0, devKitOwned: true, color: "#3b82f6" },
+  { id: "nakama",     name: "Nakama",     platforms: ["nintendo"], relationship: 50, marketShare: 25, devKitCost: 18_000, devKitOwned: false, color: "#ef4444" },
+  { id: "helios",     name: "Helios Interactive", platforms: ["playstation"], relationship: 50, marketShare: 28, devKitCost: 24_000, devKitOwned: false, color: "#10b981" },
+  { id: "vanta",      name: "Vanta Systems", platforms: ["xbox"], relationship: 50, marketShare: 18, devKitCost: 22_000, devKitOwned: false, color: "#22c55e" },
+  { id: "pocket",     name: "Pocket OS",  platforms: ["mobile"], relationship: 50, marketShare: 20, devKitCost: 4_000, devKitOwned: false, color: "#f59e0b" },
+  { id: "veil",       name: "Veil",       platforms: ["vr"], relationship: 50, marketShare: 2, devKitCost: 35_000, devKitOwned: false, color: "#8b5cf6" },
+];
+
+export function getPlatformHolder(platform: Platform): import("./types").PlatformHolder | undefined {
+  return PLATFORM_HOLDERS.find(h => h.platforms.includes(platform));
+}
+
+export function defaultPlatformHolders(): import("./types").PlatformHolder[] {
+  return PLATFORM_HOLDERS.map(h => ({ ...h, devKitOwned: h.id === "pixelworks" }));
+}
+
 // Platform viability by era — earlier eras are deliberately bare.
 export const PLATFORM_ERA_AVAILABILITY: Record<TechEra, Partial<Record<Platform, boolean>>> = {
   "arcade-home":  { pc: true,  nintendo: false, playstation: false, xbox: false, mobile: false, vr: false },
