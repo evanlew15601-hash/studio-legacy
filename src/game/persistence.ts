@@ -72,6 +72,7 @@ export function migrate(state: any): GameState {
       if (typeof h.marketShare !== "number") h.marketShare = 10;
       if (typeof h.relationship !== "number") h.relationship = 30;
       if (typeof h.devKitOwned !== "boolean") h.devKitOwned = h.id === "pixelworks";
+      if (!h.archetype) h.archetype = h.id === "pixelworks" ? "open-standard" : h.id === "pocket" ? "mobile-ecosystem" : h.id === "veil" ? "niche-innovator" : "premium-box";
     }
     state.schemaVersion = 15;
   }
