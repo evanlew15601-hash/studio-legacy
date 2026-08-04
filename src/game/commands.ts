@@ -504,6 +504,9 @@ export function acceptPublisherOffer(s: GameState, offerId: string) {
     ipShare: offer.ipShare,
     exclusivity: offer.exclusivity,
     signedWeek: s.week,
+    mood: 70,
+    recoupment: 0,
+    terminated: false,
   };
   proj.publisherId = pub.id;
   s.contracts.push(contract);
