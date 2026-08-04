@@ -500,6 +500,8 @@ export interface GameState {
   charts: WeeklyChart[];
   awards: IndustryAward[];
   loans: Loan[];
+  platformHolders: PlatformHolder[];
+  platformOffers: PlatformOffer[];
   gameOver: false | { reason: string; week: number };
 }
 
