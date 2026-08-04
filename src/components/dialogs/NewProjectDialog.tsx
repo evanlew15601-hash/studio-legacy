@@ -24,6 +24,7 @@ export function NewProjectDialog() {
   const era = useGame((s) => s.state?.market.era ?? "16bit") as any;
   const staff = useGame((s) => s.state?.staff ?? []);
   const engines = useGame((s) => s.state?.engines ?? []);
+  const devKits = useGame((s) => s.state?.player.devKits ?? ["pc"]);
   const readyEngines = useMemo(() => engines.filter((e) => e.status === "ready" && !e.retired), [engines]);
 
   const [open, setOpen] = useState(false);
