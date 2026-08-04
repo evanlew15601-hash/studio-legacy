@@ -118,6 +118,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
         { atStage: "launched", payment: 20000, paid: false },
       ],
       marketingCommit: 100000, ipShare: 0.5, exclusivity: true, signedWeek: 0,
+      mood: 70, recoupment: 0, terminated: false,
     });
     state.log.unshift({ week: 0, kind: "publisher", text: `${publishers[0].name} signed your debut project ${proj.title}.` });
   }
