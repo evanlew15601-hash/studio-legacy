@@ -1089,11 +1089,24 @@ export function publisherContractSystem(s: GameState, ctx: SysCtx) {
     const p = s.projects.find(x => x.id === c.projectId);
     if (!p) { c.terminated = true; continue; }
     const pub = s.publishers.find(x => x.id === c.publisherId);
+    const currentStageIndex = PIPELINE.indexOf(p.stage);
+
+    // Pay milestones when reached
+    for (const m of c.milestones) {
+      if (m.paid) continue;
+      const stageIndex = PIPELINE.indexOf(m.atStage);
+      if (currentStageIndex >= stageIndex) {
+        m.paid = true;
+        s.player.cash += m.payment;
+        if (pub) pub.relationship = clamp(pub.relationship + 2, -100, 100);
+        s.log.unshift({ week: s.week, kind: "publisher", text: `${pub?.name ?? "Publisher"} paid milestone ${m.atStage} for ${p.title}: $${m.payment.toLocaleString()}.` });
+      }
+    }
 
     // Weekly marketing commit from publisher (only before launch)
     if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
       if (c.marketingCommit > 0 && s.week % 4 === 0) {
-        const amt = Math.min(c.marketingCommit / 4, s.player.cash + c.marketingCommit / 4);
+        const amt = c.marketingCommit / 4;
         p.marketingSpend += amt;
         p.preLaunchHype = clamp(p.preLaunchHype + amt / 4000, 0, 100);
       }
@@ -1101,9 +1114,8 @@ export function publisherContractSystem(s: GameState, ctx: SysCtx) {
 
     // Recoupment: publisher takes share of revenue until advance is paid back
     if (p.stage === "launched" || p.stage === "postlaunch") {
-      // This is a no-op accounting pass because salesSystem already applies ipShare.
-      // We track recoupment for publisher mood logic.
-      const weeklySales = expectedWeeklyUnits(s, p) * 35; // rough avg price
+      const price = (p.scope === "small" ? 15 : p.scope === "medium" ? 30 : p.scope === "large" ? 50 : 60) * (releasePlanEffects(p).priceMult);
+      const weeklySales = expectedWeeklyUnits(s, p) * price;
       c.recoupment += weeklySales * c.ipShare;
     }
 
@@ -1117,12 +1129,13 @@ export function publisherContractSystem(s: GameState, ctx: SysCtx) {
 
     // Milestone slippage hurts mood
     if (p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled") {
-      const reached = PIPELINE.indexOf(p.stage);
       for (const m of c.milestones) {
         if (m.paid) continue;
-        const target = PIPELINE.indexOf(m.atStage);
-        if (reached >= target && s.week > c.signedWeek + (target - PIPELINE.indexOf("preprod")) + 8) {
-          c.mood = clamp(c.mood - 2, 0, 100);
+        const stageIndex = PIPELINE.indexOf(m.atStage);
+        if (currentStageIndex >= stageIndex) continue; // not slipped
+        const expectedWeek = c.signedWeek + stageIndex * 12; // rough expected pace
+        if (s.week > expectedWeek + 8) {
+          c.mood = clamp(c.mood - 1, 0, 100);
         }
       }
     }
