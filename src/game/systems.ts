@@ -1055,7 +1055,7 @@ export function publisherOfferSystem(s: GameState, ctx: SysCtx) {
   const pub = ctx.rng.pick(s.publishers);
   if (!pub) return;
   const baseAdvance = candidate.scope === "medium" ? 80000 : candidate.scope === "large" ? 260000 : 650000;
-  const repFactor = 0.7 + s.player.reputation / 120;
+  const repFactor = 0.7 + s.player.reputation / 120 + (s.player.prestigeScore / 1000) * 0.3;
   const genreFit = pub.prefersGenres.includes(candidate.genre) ? 1.25 : 0.9;
   const advance = Math.round(baseAdvance * repFactor * genreFit);
   // Better publishers / better fit ask for less IP share
