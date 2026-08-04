@@ -400,6 +400,7 @@ export interface LogEntry {
 export interface PlatformHolder {
   id: string;          // stable ID: nakama, helios, vanta, pixelworks, pocket, veil
   name: string;
+  archetype: "mass-market" | "premium-box" | "niche-innovator" | "open-standard" | "mobile-ecosystem";
   platforms: Platform[];
   relationship: number; // 0..100; player favor with this holder
   marketShare: number;  // 0..100; current strength among active platforms
