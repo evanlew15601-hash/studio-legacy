@@ -10,6 +10,7 @@ import { downloadSave } from "@/game/persistence";
 import {
   LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet,
   ScrollText, Cpu, Library, Menu, Settings as SettingsIcon, Newspaper,
+  Gamepad2,
 } from "lucide-react";
 import { PanelBoundary } from "./PanelBoundary";
 import { TimeController } from "./TimeController";
