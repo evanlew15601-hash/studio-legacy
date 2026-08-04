@@ -296,6 +296,9 @@ export interface PublisherContract {
   ipShare: number;            // 0..1, publisher's share
   exclusivity: boolean;
   signedWeek: number;
+  mood: number;               // 0..100; publisher happiness
+  recoupment: number;         // $ of advance paid back through revenue
+  terminated: boolean;        // contract cancelled, no more support
 }
 
 export interface Publisher {
