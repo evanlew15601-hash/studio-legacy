@@ -917,14 +917,17 @@ export function expectedWeeklyUnits(s: GameState, p: Project, weeksSinceLaunchOv
   // Sequel installment bonus — late entries inherit audience
   const seriesBonus = p.numInSeries > 1 ? 1 + Math.min(0.4, (p.numInSeries - 1) * 0.12) : 1;
 
-  // Active DLC tail boost — recently shipped DLC bumps current weekly units
+  // Released add-ons renew interest in the base game. Patches have a modest
+  // effect; paid DLC and full expansions have larger, longer campaigns.
   let dlcTailMult = 1;
   for (const dlc of p.dlcs) {
     if (dlc.status !== "released" || dlc.releasedWeek == null) continue;
     const wsr = s.week - dlc.releasedWeek;
-    if (wsr < 0 || wsr > 16) continue;
-    const bump = dlc.kind === "expansion" ? 0.6 : dlc.kind === "dlc" ? 0.3 : 0.1;
-    dlcTailMult += bump * Math.pow(0.5, wsr / 6);
+    const maxWeeks = dlc.kind === "expansion" ? 40 : dlc.kind === "dlc" ? 20 : 8;
+    if (wsr < 0 || wsr > maxWeeks) continue;
+    const bump = dlc.kind === "expansion" ? 0.55 : dlc.kind === "dlc" ? 0.24 : 0.04;
+    const halfLife = dlc.kind === "expansion" ? 16 : dlc.kind === "dlc" ? 7 : 3;
+    dlcTailMult += bump * Math.pow(0.5, wsr / halfLife);
   }
 
   const peak = scopeBase[p.scope] * Math.pow(review, 1.4) * demand * repFactor * marketingMult * hype * platformMultiplier * fanbaseMult * fatiguePenalty * seriesBonus;
@@ -988,6 +991,26 @@ export function salesSystem(s: GameState, ctx: SysCtx) {
     const contract = s.contracts.find(c => c.projectId === p.id);
     if (contract) revenue *= (1 - contract.ipShare);
     s.player.cash += revenue;
+
+    // Paid add-ons sell independently from the base game. DLC is a smaller,
+    // high-attach digital purchase; expansions are pricier and have a longer tail.
+    for (const dlc of p.dlcs) {
+      if (dlc.status !== "released" || dlc.releasedWeek == null || dlc.kind === "patch") continue;
+      const age = s.week - dlc.releasedWeek;
+      if (age < 0) continue;
+      const review = (p.reviewScore ?? 60) / 100;
+      const installedBase = Math.max(0, p.unitsSold - weekUnits);
+      const attachPool = dlc.kind === "expansion" ? installedBase * 0.18 : installedBase * 0.11;
+      const halfLife = dlc.kind === "expansion" ? 18 : 8;
+      const weeklyAddOnUnits = Math.max(0, Math.round(
+        attachPool * (dlc.kind === "expansion" ? 0.075 : 0.11) * Math.pow(0.5, age / halfLife) * (0.55 + review * 0.7) * (0.85 + ctx.rng.next() * 0.3),
+      ));
+      dlc.unitsSold += weeklyAddOnUnits;
+      let addOnRevenue = weeklyAddOnUnits * dlc.unitPrice;
+      if (contract) addOnRevenue *= (1 - contract.ipShare);
+      dlc.revenue += addOnRevenue;
+      s.player.cash += addOnRevenue;
+    }
 
     pushWeekReport(p, {
       week: s.week,
@@ -1280,7 +1303,11 @@ export function franchiseAndDlcSystem(s: GameState, _ctx: SysCtx) {
         dlc.releasedWeek = s.week;
         // Effects
         if (dlc.kind === "patch") {
-          p.bugSeverity.minor *= 0.4; p.bugSeverity.major *= 0.55; p.bugSeverity.critical *= 0.6;
+          const year = currentYear(s);
+          const reach = year < 1996 ? 0.3 : year < 2005 ? 0.55 : 0.8;
+          p.bugSeverity.minor *= 1 - reach;
+          p.bugSeverity.major *= 1 - reach * 0.85;
+          p.bugSeverity.critical *= 1 - reach * 0.75;
           p.bugCount = p.bugSeverity.minor + p.bugSeverity.major + p.bugSeverity.critical;
           s.player.reputation = clamp(s.player.reputation + 0.5, 0, 100);
         }

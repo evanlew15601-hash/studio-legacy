@@ -9,7 +9,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import type { DLCKind, ScopeTier } from "@/game/types";
-import { dlcDevPlan } from "@/game/commands";
+import { dlcDevPlan, postLaunchContentAvailability } from "@/game/commands";
 
 export function FranchisesPanel() {
   const state = useGame((s) => s.state)!;
@@ -154,6 +154,8 @@ export function FranchisesPanel() {
                       <DLCStartControls
                         onStart={(kind, name) => startDLC(p.id, kind, name)}
                         scope={p.scope}
+                        year={state.startYear + Math.floor(state.week / 52)}
+                        platforms={p.selectedPlatforms}
                       />
                     )}
                   </TableCell>
@@ -222,22 +224,26 @@ function FranchiseRow({
 }
 
 function DLCStartControls({
-  onStart, scope,
-}: { onStart: (kind: DLCKind, name: string) => void; scope: ScopeTier }) {
+  onStart, scope, year, platforms,
+}: { onStart: (kind: DLCKind, name: string) => void; scope: ScopeTier; year: number; platforms: import("@/game/types").Platform[] }) {
   const [kind, setKind] = useState<DLCKind>("dlc");
   const [name, setName] = useState("");
-  const plan = dlcDevPlan(kind, scope);
+  const availability = postLaunchContentAvailability(year, platforms);
+  const availableKinds = (["patch", "dlc", "expansion"] as DLCKind[]).filter((value) => availability[value]);
+  const selectedKind = availableKinds.includes(kind) ? kind : availableKinds[0];
+  if (!selectedKind) return <span className="text-[11px] text-muted-foreground">No post-launch distribution available in {year}.</span>;
+  const plan = dlcDevPlan(selectedKind, scope, year);
   const upfront = Math.round(plan.weeklyCost * 2);
   return (
-    <div className="flex items-center gap-1 flex-wrap">
+    <div className="flex items-center gap-1 flex-wrap min-w-[18rem]">
       <select
         className="h-7 rounded border border-border bg-background text-xs px-1"
-        value={kind}
+        value={selectedKind}
         onChange={(e) => setKind(e.target.value as DLCKind)}
       >
-        <option value="patch">patch (4w)</option>
-        <option value="dlc">dlc (10w)</option>
-        <option value="expansion">expansion (22w)</option>
+        {availability.patch && <option value="patch">{availability.patchLabel} ({dlcDevPlan("patch", scope, year).weeks}w)</option>}
+        {availability.dlc && <option value="dlc">DLC · ${dlcDevPlan("dlc", scope, year).unitPrice} ({dlcDevPlan("dlc", scope, year).weeks}w)</option>}
+        {availability.expansion && <option value="expansion">Expansion · ${dlcDevPlan("expansion", scope, year).unitPrice} ({dlcDevPlan("expansion", scope, year).weeks}w)</option>}
       </select>
       <Input
         placeholder="title"
@@ -245,9 +251,12 @@ function DLCStartControls({
         onChange={(e) => setName(e.target.value)}
         className="h-7 text-xs w-28"
       />
-      <Button size="sm" onClick={() => { onStart(kind, name); setName(""); }}>
+      <Button size="sm" onClick={() => { onStart(selectedKind, name); setName(""); }}>
         Start (${upfront.toLocaleString()})
       </Button>
+      <span className="basis-full text-[10px] text-muted-foreground">
+        {selectedKind === "patch" ? availability.patchNote : selectedKind === "dlc" ? "Small paid digital add-on; shorter sales tail and lower attach rate." : "Large retail add-on; higher price and a longer sales tail."}
+      </span>
     </div>
   );
 }

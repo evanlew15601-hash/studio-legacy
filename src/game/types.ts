@@ -208,6 +208,8 @@ export interface DLC {
   status: "in-dev" | "released";
   releasedWeek: number | null;
   revenue: number;
+  unitsSold: number;       // paid add-on units; patches remain 0
+  unitPrice: number;       // 0 for free patches
   // Effects at release
   hypeBoost: number;       // tail bump (units multiplier briefly)
   fanbaseBoost: number;    // +fanbase to franchise
