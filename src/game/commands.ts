@@ -58,7 +58,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 16,
+    schemaVersion: 17,
     seed,
     rngState: 0,
     week: 0,
@@ -612,11 +612,30 @@ export function renameProject(s: GameState, projectId: string, title: string) {
 
 // ---------- DLC / post-launch content ----------
 
-export function dlcDevPlan(kind: DLCKind, scope: ScopeTier) {
+export function postLaunchContentAvailability(year: number, platforms: Platform[] = []) {
+  const pcCapable = platforms.length === 0 || platforms.includes("pc");
+  return {
+    patch: year >= 1988 && (year >= 2005 || pcCapable),
+    dlc: year >= 2005,
+    expansion: year >= 1987,
+    patchLabel: year < 1996 ? "Update disk" : year < 2005 ? "Downloadable patch" : "Patch",
+    patchNote: year < 1996
+      ? "Manufactured and mailed to PC owners; slow, costly, and limited."
+      : year < 2005
+        ? "A manual PC download with limited reach."
+        : "Online distribution reaches installed players quickly.",
+  };
+}
+
+export function dlcDevPlan(kind: DLCKind, scope: ScopeTier, year = 2005) {
   const scopeMult = scope === "small" ? 0.6 : scope === "medium" ? 1 : scope === "large" ? 1.4 : 1.8;
-  if (kind === "patch")    return { weeks: 4, weeklyCost: 1500 * scopeMult, hypeBoost: 0.02, fanbaseBoost: 1 };
-  if (kind === "dlc")      return { weeks: 10, weeklyCost: 4000 * scopeMult, hypeBoost: 0.18, fanbaseBoost: 5 };
-  return { weeks: 22, weeklyCost: 9000 * scopeMult, hypeBoost: 0.4, fanbaseBoost: 12 };
+  if (kind === "patch") {
+    if (year < 1996) return { weeks: 10, weeklyCost: 3300 * scopeMult, hypeBoost: 0, fanbaseBoost: 0.5, unitPrice: 0 };
+    if (year < 2005) return { weeks: 6, weeklyCost: 2200 * scopeMult, hypeBoost: 0.01, fanbaseBoost: 1, unitPrice: 0 };
+    return { weeks: 3, weeklyCost: 1500 * scopeMult, hypeBoost: 0.03, fanbaseBoost: 1.5, unitPrice: 0 };
+  }
+  if (kind === "dlc") return { weeks: 9, weeklyCost: 4500 * scopeMult, hypeBoost: 0.16, fanbaseBoost: 5, unitPrice: 10 };
+  return { weeks: 22, weeklyCost: 9000 * scopeMult, hypeBoost: 0.38, fanbaseBoost: 12, unitPrice: 25 };
 }
 
 export function startDLC(s: GameState, projectId: string, kind: DLCKind, name: string) {
@@ -624,7 +643,18 @@ export function startDLC(s: GameState, projectId: string, kind: DLCKind, name: s
   if (!p || p.ownerStudioId !== s.player.id) return;
   if (p.stage !== "launched" && p.stage !== "postlaunch") return;
   if (p.dlcs.some(d => d.status === "in-dev")) return;
-  const plan = dlcDevPlan(kind, p.scope);
+  const year = s.startYear + Math.floor(s.week / 52);
+  const availability = postLaunchContentAvailability(year, p.selectedPlatforms);
+  if (!availability[kind]) {
+    const reason = kind === "dlc"
+      ? "Paid digital DLC does not become viable until 2005."
+      : kind === "expansion"
+        ? "Retail expansion packs do not become viable until 1987."
+        : "Patch distribution is not viable for this title in the current year.";
+    s.log.unshift({ week: s.week, kind: "info", text: reason });
+    return;
+  }
+  const plan = dlcDevPlan(kind, p.scope, year);
   const upfront = Math.round(plan.weeklyCost * 2);
   if (s.player.cash < upfront) return;
   s.player.cash -= upfront;
@@ -640,6 +670,8 @@ export function startDLC(s: GameState, projectId: string, kind: DLCKind, name: s
     status: "in-dev",
     releasedWeek: null,
     revenue: 0,
+    unitsSold: 0,
+    unitPrice: plan.unitPrice,
     hypeBoost: plan.hypeBoost,
     fanbaseBoost: plan.fanbaseBoost,
     reviewBumpApplied: false,

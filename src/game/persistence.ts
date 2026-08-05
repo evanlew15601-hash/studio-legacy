@@ -3,7 +3,7 @@ import { GameState } from "./types";
 import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY, ARCHETYPE_QUALITY_CEILING, defaultReleasePlan, defaultPlatformHolders } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 16;
+export const CURRENT_SCHEMA = 17;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -79,6 +79,15 @@ export function migrate(state: any): GameState {
   if (state.schemaVersion === 15) {
     if (typeof state.player?.prestigeScore !== "number") state.player.prestigeScore = 0;
     state.schemaVersion = 16;
+  }
+  if (state.schemaVersion === 16) {
+    for (const p of state.projects ?? []) {
+      for (const dlc of p.dlcs ?? []) {
+        if (typeof dlc.unitsSold !== "number") dlc.unitsSold = 0;
+        if (typeof dlc.unitPrice !== "number") dlc.unitPrice = dlc.kind === "expansion" ? 25 : dlc.kind === "dlc" ? 10 : 0;
+      }
+    }
+    state.schemaVersion = 17;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");
