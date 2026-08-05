@@ -142,6 +142,7 @@ export function FranchisesPanel() {
                         {released.map((d) => (
                           <Badge key={d.id} variant="outline" className="text-[10px]">
                             {d.kind}: {d.name}
+                            {d.kind !== "patch" && ` · ${d.unitsSold.toLocaleString()} sold · $${Math.round(d.revenue).toLocaleString()}`}
                           </Badge>
                         ))}
                       </div>
