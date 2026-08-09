@@ -22,7 +22,7 @@ export function FinancePanel() {
     <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 min-w-0">
       <Stat label="Cash" value={`$${Math.round(p.cash).toLocaleString()}`} />
       <Stat label="Weekly burn" value={`$${burn.toLocaleString()}`} sub={`Salaries $${salaryBurn.toLocaleString()} · Overhead $${p.weeklyOverhead.toLocaleString()}`} />
-      <Stat label="Runway" value={runway === 999 ? "∞" : `${runway} weeks`} />
+      <Stat label="Runway" value={runway === 999 ? "unlimited" : `${runway} weeks`} />
       <Stat label="Marketing committed" value={`$${totalMarketingScheduled.toLocaleString()}`} sub="Across all upcoming weeks" />
 
       <FinanceCharts />

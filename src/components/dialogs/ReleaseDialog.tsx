@@ -195,7 +195,7 @@ export function ReleaseDialog({ projectId }: { projectId: string }) {
                 return (
                   <div className="space-y-1 text-muted-foreground">
                     <div>Mood: {Math.round(contract.mood)}/100 · Recoupment: ${Math.round(contract.recoupment).toLocaleString()} / ${contract.advance.toLocaleString()} advance</div>
-                    <div>Milestones: {contract.milestones.map(m => `${m.atStage} ${m.paid ? "✓" : "○"}`).join(" · ")}</div>
+                    <div>Milestones: {contract.milestones.map(m => `${m.atStage} ${m.paid ? "paid" : "pending"}`).join(" · ")}</div>
                     <div>IP share: {Math.round(contract.ipShare * 100)}% · Marketing commit: ${contract.marketingCommit.toLocaleString()}</div>
                   </div>
                 );
