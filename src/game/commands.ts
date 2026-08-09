@@ -111,7 +111,6 @@ export function createNewGame(opts: NewGameOptions): GameState {
     pendingEvents: [],
     engines: [starterEngine],
     weeklyHistory: [],
-    worldEvents: [],
     liveConsoles: CONSOLE_TIMELINE.filter(c => c.launchYear <= opts.startYear).map(c => c.id),
     charts: [],
     awards: [],
@@ -120,11 +119,12 @@ export function createNewGame(opts: NewGameOptions): GameState {
     platformOffers: [],
     archive,
     defunctStudios: defunct,
-    // Seed the recent news cycle so the world already has a memory on day one.
+    // Seed the news cycle with everything that already happened, newest first. Keeping the real
+    // lore ids means these historical beats never re-fire as "breaking news" on week one.
     worldEvents: WORLD_LORE_EVENTS
-      .filter(e => e.year <= opts.startYear && e.year >= opts.startYear - 4)
+      .filter(e => e.year <= opts.startYear)
       .sort((a, b) => b.year - a.year)
-      .map(e => ({ id: uid("we"), week: 0, year: e.year, kind: "industry" as const, era: e.era, title: e.title, body: e.body })),
+      .map(e => ({ id: e.id, week: 0, year: e.year, kind: e.kind, era: e.era, title: e.title, body: e.body })),
     gameOver: false,
   };
 
