@@ -5,6 +5,7 @@
 import {
   GameState, Project, Staff, Discipline, DISCIPLINES, PIPELINE, Genre, GENRES, ScopeTier,
   StaffRole, IdentityTag, AIStudio, GameEvent, Publisher, PublisherContract, PublisherOffer, ProjectStage, ProjectWeekReport, Platform, PlatformHolder, PlatformOffer,
+  ArchiveYear, HistoricalGame,
 } from "./types";
 import { makeRngCtx, clamp, lerp, uid, RngCtx } from "./rng";
 import {
@@ -1979,4 +1980,192 @@ export function studioPrestigeSystem(s: GameState, _ctx: SysCtx) {
   score += holderBonus;
 
   s.player.prestigeScore = clamp(Math.round(score), 0, 1000);
+}
+
+// ---------- 17. Industry archive ----------
+// Every in-game year is written into the permanent archive: who won what, which studios
+// opened and closed, what the press was shouting about, and how the player did.
+export function archiveSystem(s: GameState, _ctx: SysCtx) {
+  if (s.week === 0 || s.week % 52 !== 0) return;
+  const year = currentYear(s) - 1;
+  if (s.archive.some(a => a.year === year && !a.synthetic)) return;
+
+  const nameFor = (p: Project) =>
+    p.ownerStudioId === s.player.id ? s.player.name : (s.aiStudios.find(a => a.id === p.ownerStudioId)?.name ?? "Unknown Studio");
+
+  const toHistorical = (p: Project | undefined): HistoricalGame | null => p ? {
+    year, title: p.title, studioName: nameFor(p), studioId: p.ownerStudioId,
+    genre: p.genre, score: p.reviewScore ?? 0, units: Math.round(p.unitsSold),
+  } : null;
+
+  const gotyAward = s.awards.find(a => a.year === year && a.category === "goty");
+  const commAward = s.awards.find(a => a.year === year && a.category === "commercial");
+  const goty = toHistorical(s.projects.find(p => p.id === gotyAward?.projectId));
+  const commercial = toHistorical(s.projects.find(p => p.id === commAward?.projectId));
+
+  const yearEvents = s.worldEvents.filter(e => e.year === year);
+  const playerShipped = s.projects.filter(p =>
+    p.ownerStudioId === s.player.id && p.reviewScore != null && p.weeksSinceLaunch <= 52);
+  const bestScore = playerShipped.reduce<number | null>((best, p) =>
+    best == null || (p.reviewScore ?? 0) > best ? (p.reviewScore ?? 0) : best, null);
+  const playerUnits = playerShipped.reduce((a, p) => a + p.unitsSold, 0);
+
+  const entry: ArchiveYear = {
+    year,
+    era: s.market.era,
+    synthetic: false,
+    goty,
+    commercial,
+    headlines: yearEvents.slice(0, 6).map(e => e.title),
+    loreBodies: yearEvents.slice(0, 6).map(e => e.body),
+    studiosFounded: s.aiStudios.filter(a => a.foundedYear === year).map(a => a.name),
+    studiosClosed: s.defunctStudios.filter(d => d.closedYear === year).map(d => d.name),
+    note: null,
+    playerNote: playerShipped.length
+      ? `${s.player.name} shipped ${playerShipped.length} title${playerShipped.length === 1 ? "" : "s"}.`
+      : `${s.player.name} shipped nothing this year.`,
+    playerBestScore: bestScore,
+    playerUnits: Math.round(playerUnits),
+    playerCash: Math.round(s.player.cash),
+  };
+  const existing = s.archive.findIndex(a => a.year === year);
+  if (existing >= 0) s.archive[existing] = entry; else s.archive.push(entry);
+  s.archive.sort((a, b) => a.year - b.year);
+}
+
+// ---------- 18. Rival reactivity ----------
+// Competitors are not scenery. They watch the charts, chase whatever is hot, hold grudges against
+// a player who keeps beating them, counter-program launches, poach talent, and get bought by the
+// big fish when their finances slip.
+export function rivalReactionSystem(s: GameState, ctx: SysCtx) {
+  const year = currentYear(s);
+
+  // --- A) Form / momentum from each studio's most recent release ---
+  for (const ai of s.aiStudios) {
+    if (!ai.alive) continue;
+    if (ai.form == null) ai.form = 0;
+    ai.form = ai.form * 0.985; // slow regression to the mean
+    const last = s.projects
+      .filter(p => p.ownerStudioId === ai.id && p.reviewScore != null && p.weeksSinceLaunch <= 2)
+      .sort((a, b) => a.weeksSinceLaunch - b.weeksSinceLaunch)[0];
+    if (last && last.weeksSinceLaunch === 1) {
+      const delta = ((last.reviewScore ?? 60) - 65) / 100;
+      ai.form = clamp((ai.form ?? 0) + delta, -1, 1);
+      ai.reputation = clamp(ai.reputation + delta * 8, 1, 100);
+      ai.lastReleaseWeek = s.week;
+      if (!Array.isArray(ai.notableGames)) ai.notableGames = [];
+      if ((last.reviewScore ?? 0) >= Math.max(80, (ai.qualityCeiling ?? 85) - 8)) {
+        ai.notableGames.unshift({
+          year, title: last.title, studioName: ai.name, studioId: ai.id,
+          genre: last.genre, score: last.reviewScore ?? 0, units: Math.round(last.unitsSold),
+        });
+        ai.notableGames = ai.notableGames.slice(0, 6);
+      }
+    }
+  }
+
+  if (s.week % 4 !== 0) return;
+
+  // --- B) Trend chasing: rivals pivot toward whatever the market rewards ---
+  const hotGenres = (Object.entries(s.market.genreDemand) as [Genre, number][])
+    .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g);
+  const playerHit = s.projects
+    .filter(p => p.ownerStudioId === s.player.id && (p.reviewScore ?? 0) >= 82 && p.weeksSinceLaunch <= 12)
+    .sort((a, b) => (b.reviewScore ?? 0) - (a.reviewScore ?? 0))[0];
+
+  for (const ai of s.aiStudios) {
+    if (!ai.alive || ai.activeProjectId) continue;
+    const chaseTarget = playerHit && ctx.rng.chance(0.18)
+      ? playerHit.genre
+      : (ctx.rng.chance(0.12) ? ctx.rng.pick(hotGenres) : null);
+    if (chaseTarget && chaseTarget !== ai.prefersGenre) {
+      ai.prefersGenre = chaseTarget;
+      log(s, "rival", playerHit && chaseTarget === playerHit.genre
+        ? `${ai.name} pivots to ${chaseTarget} after the success of ${playerHit.title}.`
+        : `${ai.name} pivots to ${chaseTarget} to chase demand.`);
+    }
+  }
+
+  // --- C) Rivalry: studios the player keeps out-shipping start taking it personally ---
+  if (playerHit) {
+    for (const ai of s.aiStudios) {
+      if (!ai.alive) continue;
+      if (ai.prefersGenre !== playerHit.genre) continue;
+      ai.rivalry = clamp((ai.rivalry ?? 0) + ctx.rng.int(4, 10), 0, 100);
+      if ((ai.rivalry ?? 0) >= 55 && ctx.rng.chance(0.2)) {
+        s.worldEvents.unshift({
+          id: uid("we"), week: s.week, year, kind: "rival-milestone", era: s.market.era,
+          title: `${ai.name} takes aim at ${s.player.name}`,
+          body: `"${playerHit.title} is a fine game," a ${ai.name} director tells the trades. "Ours will be better, and it will be out first."`,
+        });
+        log(s, "rival", `${ai.name} publicly targets ${s.player.name}.`);
+      }
+    }
+  }
+
+  // --- D) Counter-programming: an aggrieved rival schedules on top of the player's launch ---
+  const playerUpcoming = s.projects.find(p =>
+    p.ownerStudioId === s.player.id && p.scheduledReleaseWeek != null && p.scheduledReleaseWeek > s.week);
+  if (playerUpcoming?.scheduledReleaseWeek != null) {
+    const aggressor = s.aiStudios.find(a => a.alive && (a.rivalry ?? 0) >= 45 && a.activeProjectId);
+    if (aggressor && ctx.rng.chance(0.3)) {
+      const proj = s.projects.find(p => p.id === aggressor.activeProjectId);
+      if (proj && proj.scheduledReleaseWeek == null && proj.stage !== "launched") {
+        proj.scheduledReleaseWeek = playerUpcoming.scheduledReleaseWeek;
+        log(s, "rival", `${aggressor.name} moves ${proj.title} onto your launch week for ${playerUpcoming.title}.`);
+        s.worldEvents.unshift({
+          id: uid("we"), week: s.week, year, kind: "rival-milestone", era: s.market.era,
+          title: `${aggressor.name} counter-programs ${s.player.name}`,
+          body: `${proj.title} will now ship the same week as ${playerUpcoming.title}. Retail buyers are already picking sides.`,
+        });
+      }
+    }
+  }
+
+  // --- E) Talent poaching: hot rivals raid the player's best staff ---
+  if (s.week % 12 === 0 && s.staff.length > 2) {
+    const raider = s.aiStudios.filter(a => a.alive && (a.form ?? 0) > 0.15 && a.cash > 500_000)
+      .sort((a, b) => (b.form ?? 0) - (a.form ?? 0))[0];
+    const star = [...s.staff].sort((a, b) =>
+      Object.values(b.skills).reduce((x, y) => x + y, 0) - Object.values(a.skills).reduce((x, y) => x + y, 0))[0];
+    if (raider && star && ctx.rng.chance(0.18 + (raider.rivalry ?? 0) / 400)) {
+      const tempted = star.morale < 55 || star.burnout > 55;
+      if (tempted && ctx.rng.chance(0.5)) {
+        s.staff = s.staff.filter(x => x.id !== star.id);
+            log(s, "fire", `${star.name} left for ${raider.name} — poached after a rough stretch.`);
+        s.worldEvents.unshift({
+          id: uid("we"), week: s.week, year, kind: "rival-milestone", era: s.market.era,
+          title: `${raider.name} hires ${star.name}`,
+          body: `${raider.name} confirms the hire. ${s.player.name} declined to comment.`,
+        });
+      } else {
+        log(s, "info", `${raider.name} tried to poach ${star.name}. They stayed — this time.`);
+        star.morale = clamp(star.morale + 3, 0, 100);
+      }
+    }
+  }
+
+  // --- F) Consolidation: the big fish buy the struggling ---
+  if (s.week % 26 === 0) {
+    const buyer = s.aiStudios.find(a => a.alive && a.tier === "aaa" && a.cash > 8_000_000);
+    const target = s.aiStudios.find(a => a.alive && a.tier === "indie" && a.cash < 120_000 && a.id !== buyer?.id);
+    if (buyer && target && ctx.rng.chance(0.35)) {
+      target.alive = false;
+      target.closedYear = year;
+      target.parentStudioName = buyer.name;
+      buyer.cash -= 2_000_000;
+      buyer.staffCount += target.staffCount;
+      buyer.reputation = clamp(buyer.reputation + 2, 1, 100);
+      s.defunctStudios.push({
+        name: target.name, foundedYear: target.foundedYear ?? year, closedYear: year,
+        note: `Acquired by ${buyer.name}.`,
+      });
+      log(s, "rival", `${buyer.name} acquired ${target.name}.`);
+      s.worldEvents.unshift({
+        id: uid("we"), week: s.week, year, kind: "industry", era: s.market.era,
+        title: `${buyer.name} acquires ${target.name}`,
+        body: `Terms undisclosed. ${target.name}'s ${target.staffCount} staff move over; their back catalogue goes with them.`,
+      });
+    }
+  }
 }
