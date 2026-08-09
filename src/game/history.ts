@@ -106,6 +106,9 @@ export function generatePreHistory(seed: string, startYear: number): {
     const goty = pickGame("critical");
     let commercial = pickGame("commercial");
     if (commercial.title === goty.title) commercial = pickGame("commercial");
+    // The year's critical darling always out-reviews the year's biggest seller.
+    if (commercial.score >= goty.score) commercial.score = Math.max(35, goty.score - rng.int(2, 12));
+    if (commercial.units <= goty.units) commercial.units = Math.round(goty.units * (1.2 + rng.next()));
 
     const lore = WORLD_LORE_EVENTS.filter((e) => e.year === year);
     const founded = HANDCRAFTED_STUDIOS.filter((h) => h.foundedYear === year).map((h) => h.name);
