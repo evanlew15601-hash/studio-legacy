@@ -4,8 +4,9 @@ import type { ReleasePlan } from "./types";
 import { RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, EDITION_OPTIONS, defaultReleasePlan } from "./data";
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind, DLCKind, DLC, PublisherContract, Discipline } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, CONSOLE_TIMELINE, WORLD_LORE_EVENTS, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
 import { genStaff, genProject } from "./systems";
+import { generatePreHistory } from "./history";
 
 export function engineUpgradeCost(kind: EngineUpgradeKind, engine?: Engine) {
   const base = kind === "capability" ? 9000 : kind === "stability" ? 8500 : 8000;
@@ -50,15 +51,30 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   // Seed the world with handcrafted studios whose founding year has already passed,
   // then top up with era-appropriate procedural studios so the industry looks alive.
+  const { archive, notableByStudio, defunct } = generatePreHistory(seed, opts.startYear);
   const aiStudios = HANDCRAFTED_STUDIOS
     .filter(h => h.foundedYear <= opts.startYear)
-    .map(h => handcraftedToAIStudio(h, 0));
+    .map(h => {
+      const ai = handcraftedToAIStudio(h, 0);
+      ai.foundedYear = h.foundedYear;
+      ai.notableGames = notableByStudio[h.id] ?? [];
+      ai.form = 0;
+      ai.rivalry = 0;
+      // Decades of shipping compound: veterans carry a slightly deeper back-catalogue reputation.
+      const yearsActive = Math.max(0, opts.startYear - h.foundedYear);
+      ai.reputation = clamp(h.reputation + Math.min(12, yearsActive * 0.4), 1, 100);
+      return ai;
+    });
   const targetProcedural = Math.max(0, 6 - aiStudios.length);
-  for (let i = 0; i < targetProcedural; i++) aiStudios.push(makeProceduralAIStudio(rng, 0, era));
+  for (let i = 0; i < targetProcedural; i++) {
+    const ai = makeProceduralAIStudio(rng, 0, era);
+    ai.foundedYear = opts.startYear - rng.int(0, 5);
+    aiStudios.push(ai);
+  }
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 17,
+    schemaVersion: 18,
     seed,
     rngState: 0,
     week: 0,
@@ -95,13 +111,20 @@ export function createNewGame(opts: NewGameOptions): GameState {
     pendingEvents: [],
     engines: [starterEngine],
     weeklyHistory: [],
-    worldEvents: [],
-    liveConsoles: [],
+    liveConsoles: CONSOLE_TIMELINE.filter(c => c.launchYear <= opts.startYear).map(c => c.id),
     charts: [],
     awards: [],
     loans: [],
     platformHolders: defaultPlatformHolders(),
     platformOffers: [],
+    archive,
+    defunctStudios: defunct,
+    // Seed the news cycle with everything that already happened, newest first. Keeping the real
+    // lore ids means these historical beats never re-fire as "breaking news" on week one.
+    worldEvents: WORLD_LORE_EVENTS
+      .filter(e => e.year <= opts.startYear)
+      .sort((a, b) => b.year - a.year)
+      .map(e => ({ id: e.id, week: 0, year: e.year, kind: e.kind, era: e.era, title: e.title, body: e.body })),
     gameOver: false,
   };
 

@@ -10,7 +10,7 @@ import { downloadSave } from "@/game/persistence";
 import {
   LayoutDashboard, FolderKanban, Users, TrendingUp, Wallet,
   ScrollText, Cpu, Library, Menu, Settings as SettingsIcon, Newspaper,
-  Gamepad2,
+  Gamepad2, Archive,
 } from "lucide-react";
 import { PanelBoundary } from "./PanelBoundary";
 import { TimeController } from "./TimeController";
@@ -25,6 +25,7 @@ const NAV = [
   { to: "/engines", label: "Engines", icon: Cpu, short: "Tech" },
   { to: "/market", label: "Market", icon: TrendingUp, short: "Market" },
   { to: "/press", label: "Press", icon: Newspaper, short: "Press" },
+  { to: "/archives", label: "Archives", icon: Archive, short: "Arch" },
   { to: "/finance", label: "Finance", icon: Wallet, short: "$" },
   { to: "/log", label: "History", icon: ScrollText, short: "Log" },
 ] as const;
@@ -129,10 +130,10 @@ export function AppShell({ title, children }: { title: string; children: React.R
         <div className="lg:hidden px-3 pb-1.5 -mt-1 flex items-center gap-3 text-[11px] text-muted-foreground overflow-x-auto whitespace-nowrap">
           <span>Y{year}·W{wk}</span>
           <span className="font-mono text-foreground">${Math.round(state.player.cash).toLocaleString()}</span>
-          <span>⚡{state.player.energy}/{state.player.energyMax}</span>
-          <span>★{Math.round(state.player.reputation)}</span>
+          <span>Energy {state.player.energy}/{state.player.energyMax}</span>
+          <span>Rep {Math.round(state.player.reputation)}</span>
           <span>Burn ${burn.toLocaleString()}/w</span>
-          <span>Runway {runway === 999 ? "∞" : `${runway}w`}</span>
+          <span>Runway {runway === 999 ? "unlimited" : `${runway}w`}</span>
         </div>
         {state.gameOver && (
           <div className="bg-destructive/10 border-t border-destructive/30 text-destructive px-4 py-1 text-xs text-center">
@@ -182,7 +183,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
       <footer className="hidden md:flex md:col-span-2 md:row-start-3 border-t border-border bg-background text-xs text-muted-foreground">
         <div className="px-4 h-7 flex items-center gap-4 min-w-0 w-full">
           <span>Burn ${burn.toLocaleString()}/wk</span>
-          <span>Runway {runway === 999 ? "∞" : `${runway}w`}</span>
+          <span>Runway {runway === 999 ? "unlimited" : `${runway}w`}</span>
           <span>Staff {state.staff.length} ({state.staff.filter((s) => s.assignedProjectId).length} active)</span>
           <span>Projects {state.projects.filter((p) => p.ownerStudioId === state.player.id && p.stage !== "launched" && p.stage !== "postlaunch" && p.stage !== "cancelled").length} active</span>
           <span className="ml-auto truncate">Era {state.market.era}</span>

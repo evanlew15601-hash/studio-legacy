@@ -352,6 +352,13 @@ export interface AIStudio {
   qualityFloor?: number;     // typical worst-case; bad studios can bottom out here
   consistency?: number;      // 0..1 — how tightly reviews cluster (prestige high, jam-shop low)
   handcraftedId?: string;    // if spawned from HANDCRAFTED_STUDIOS
+  foundedYear?: number;      // in-world founding year (for dossiers/archive)
+  closedYear?: number | null;
+  form?: number;             // -1..1 momentum from recent releases; nudges next review roll
+  rivalry?: number;          // 0..100 animosity toward the player studio
+  notableGames?: HistoricalGame[]; // remembered career highlights
+  parentStudioName?: string; // set when acquired by another studio
+  lastReleaseWeek?: number | null;
 }
 
 export type StudioOrigin =
@@ -480,6 +487,46 @@ export interface Loan {
   lenderName: string;
 }
 
+
+// ---------------------------------------------------------------------------
+// Industry archive — the world's remembered history, year by year.
+// ---------------------------------------------------------------------------
+
+export interface HistoricalGame {
+  year: number;
+  title: string;
+  studioName: string;
+  handcraftedId?: string;
+  studioId?: string;
+  genre: Genre;
+  score: number;
+  units: number;
+}
+
+export interface ArchiveYear {
+  year: number;
+  era: TechEra;
+  synthetic: boolean;          // generated back-catalogue vs. lived-through year
+  goty: HistoricalGame | null;
+  commercial: HistoricalGame | null;
+  headlines: string[];
+  loreBodies: string[];
+  studiosFounded: string[];
+  studiosClosed: string[];
+  note: string | null;
+  playerNote: string | null;
+  playerBestScore: number | null;
+  playerUnits: number;
+  playerCash: number | null;
+}
+
+export interface DefunctStudio {
+  name: string;
+  foundedYear: number;
+  closedYear: number;
+  note: string;
+}
+
 export interface GameState {
   schemaVersion: number;
   seed: string;
@@ -506,6 +553,8 @@ export interface GameState {
   loans: Loan[];
   platformHolders: PlatformHolder[];
   platformOffers: PlatformOffer[];
+  archive: ArchiveYear[];
+  defunctStudios: DefunctStudio[];
   gameOver: false | { reason: string; week: number };
 }
 

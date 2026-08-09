@@ -1,9 +1,10 @@
 // Save/load with versioned migrations.
 import { GameState } from "./types";
+import { generatePreHistory } from "./history";
 import { ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_CONSISTENCY, ARCHETYPE_QUALITY_CEILING, defaultReleasePlan, defaultPlatformHolders } from "./data";
 
 const KEY = "gdsim:save";
-export const CURRENT_SCHEMA = 17;
+export const CURRENT_SCHEMA = 18;
 
 export function migrate(state: any): GameState {
   if (!state) throw new Error("No save.");
@@ -88,6 +89,22 @@ export function migrate(state: any): GameState {
       }
     }
     state.schemaVersion = 17;
+  }
+  if (state.schemaVersion === 17) {
+    // v18 introduces the industry archive, defunct-studio ledger, and rival reactivity fields.
+    const startYear = state.startYear ?? 1984;
+    const pre = generatePreHistory(state.seed ?? "legacy", startYear);
+    if (!Array.isArray(state.archive)) state.archive = pre.archive;
+    if (!Array.isArray(state.defunctStudios)) state.defunctStudios = pre.defunct;
+    for (const ai of state.aiStudios ?? []) {
+      if (typeof ai.foundedYear !== "number") {
+        ai.foundedYear = startYear + Math.floor((ai.foundedWeek ?? 0) / 52);
+      }
+      if (typeof ai.form !== "number") ai.form = 0;
+      if (typeof ai.rivalry !== "number") ai.rivalry = 0;
+      if (!Array.isArray(ai.notableGames)) ai.notableGames = ai.handcraftedId ? (pre.notableByStudio[ai.handcraftedId] ?? []) : [];
+    }
+    state.schemaVersion = 18;
   }
   if (state.schemaVersion !== CURRENT_SCHEMA) {
     throw new Error("Save schema out of date — please start a new studio.");

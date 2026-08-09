@@ -5,7 +5,7 @@ import {
   salesSystem, publisherOfferSystem, publisherContractSystem, aiStudioReleaseSystem, competitorLifecycleSystem,
   eventSystem, tierUpgradeSystem, energyRefreshSystem, releaseSystem, marketingCampaignSystem,
   engineSystem, postLaunchPatchSystem, franchiseAndDlcSystem, industryMilestoneSystem,
-  chartsSystem, awardsSystem, productionEventsSystem, loanPaymentSystem,
+  chartsSystem, archiveSystem, rivalReactionSystem, awardsSystem, productionEventsSystem, loanPaymentSystem,
   platformHolderSystem, studioPrestigeSystem,
 } from "./systems";
 
@@ -34,8 +34,10 @@ export function tick(s: GameState): GameState {
   franchiseAndDlcSystem(s, ctx);
   aiStudioReleaseSystem(s, ctx);
   competitorLifecycleSystem(s, ctx);
+  rivalReactionSystem(s, ctx);
   chartsSystem(s, ctx);
   awardsSystem(s, ctx);
+  archiveSystem(s, ctx);
   studioPrestigeSystem(s, ctx);
   eventSystem(s, ctx);
   tierUpgradeSystem(s, ctx);
