@@ -50,15 +50,30 @@ export function createNewGame(opts: NewGameOptions): GameState {
 
   // Seed the world with handcrafted studios whose founding year has already passed,
   // then top up with era-appropriate procedural studios so the industry looks alive.
+  const { archive, notableByStudio, defunct } = generatePreHistory(seed, opts.startYear);
   const aiStudios = HANDCRAFTED_STUDIOS
     .filter(h => h.foundedYear <= opts.startYear)
-    .map(h => handcraftedToAIStudio(h, 0));
+    .map(h => {
+      const ai = handcraftedToAIStudio(h, 0);
+      ai.foundedYear = h.foundedYear;
+      ai.notableGames = notableByStudio[h.id] ?? [];
+      ai.form = 0;
+      ai.rivalry = 0;
+      // Decades of shipping compound: veterans carry a slightly deeper back-catalogue reputation.
+      const yearsActive = Math.max(0, opts.startYear - h.foundedYear);
+      ai.reputation = clamp(h.reputation + Math.min(12, yearsActive * 0.4), 1, 100);
+      return ai;
+    });
   const targetProcedural = Math.max(0, 6 - aiStudios.length);
-  for (let i = 0; i < targetProcedural; i++) aiStudios.push(makeProceduralAIStudio(rng, 0, era));
+  for (let i = 0; i < targetProcedural; i++) {
+    const ai = makeProceduralAIStudio(rng, 0, era);
+    ai.foundedYear = opts.startYear - rng.int(0, 5);
+    aiStudios.push(ai);
+  }
 
   const starterEngine = makeStarterEngine(uid("eng"), playerId);
   const state: GameState = {
-    schemaVersion: 17,
+    schemaVersion: 18,
     seed,
     rngState: 0,
     week: 0,
@@ -102,6 +117,8 @@ export function createNewGame(opts: NewGameOptions): GameState {
     loans: [],
     platformHolders: defaultPlatformHolders(),
     platformOffers: [],
+    archive,
+    defunctStudios: defunct,
     gameOver: false,
   };
 
