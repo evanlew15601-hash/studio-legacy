@@ -6,6 +6,7 @@ import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, M
 import { uid, makeRngCtx, clamp } from "./rng";
 import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
 import { genStaff, genProject } from "./systems";
+import { generatePreHistory } from "./history";
 
 export function engineUpgradeCost(kind: EngineUpgradeKind, engine?: Engine) {
   const base = kind === "capability" ? 9000 : kind === "stability" ? 8500 : 8000;

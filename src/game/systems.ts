@@ -2138,7 +2138,7 @@ export function rivalReactionSystem(s: GameState, ctx: SysCtx) {
     const star = [...s.staff].sort((a, b) =>
       Object.values(b.skills).reduce((x, y) => x + y, 0) - Object.values(a.skills).reduce((x, y) => x + y, 0))[0];
     if (raider && star && ctx.rng.chance(0.18 + (raider.rivalry ?? 0) / 400)) {
-      const tempted = star.morale < 55 || star.burnout > 55;
+      const tempted = star.mood < 55 || star.burnout > 55 || star.loyalty < 45;
       if (tempted && ctx.rng.chance(0.5)) {
         s.staff = s.staff.filter(x => x.id !== star.id);
             log(s, "fire", `${star.name} left for ${raider.name} — poached after a rough stretch.`);
@@ -2149,7 +2149,7 @@ export function rivalReactionSystem(s: GameState, ctx: SysCtx) {
         });
       } else {
         log(s, "info", `${raider.name} tried to poach ${star.name}. They stayed — this time.`);
-        star.morale = clamp(star.morale + 3, 0, 100);
+        star.loyalty = clamp(star.loyalty + 4, 0, 100);
       }
     }
   }
