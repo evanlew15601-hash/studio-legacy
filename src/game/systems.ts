@@ -758,7 +758,9 @@ export function reviewSystem(s: GameState, ctx: SysCtx) {
       const scopeSwing = p.scope === "epic" ? 0.22 : p.scope === "large" ? 0.14 : p.scope === "medium" ? 0.08 : 0.04;
       // Production roll — sigma is large even for consistent studios, so nobody is predictable.
       const sigma = 0.16 + 0.45 * (1 - consistency) + scopeSwing;
-      let pos = repPos + eraShift + ctx.rng.gauss(0, sigma);
+      // Momentum: a studio on a hot streak ships better; one in a slump keeps slipping.
+      const formShift = (ai?.form ?? 0) * 0.12;
+      let pos = repPos + eraShift + formShift + ctx.rng.gauss(0, sigma);
       // Fat tails: rare "they cooked" / "development hell" outcomes push to the band edges.
       const tail = ctx.rng.next();
       const tailChance = 0.09 + (1 - consistency) * 0.10;
@@ -1385,6 +1387,7 @@ export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
     if (year < def.foundedYear) continue;
     if (s.aiStudios.some(a => a.handcraftedId === def.id)) continue;
     const ai = handcraftedToAIStudio(def, s.week);
+    ai.foundedYear = def.foundedYear;
     s.aiStudios.push(ai);
     s.log.unshift({ week: s.week, kind: "rival", text: `New studio founded: ${ai.name}.` });
     s.worldEvents.unshift({
@@ -1400,6 +1403,11 @@ export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
     if (!ai.alive || ai.handcraftedId) continue;
     if (ai.reputation < 10 && ctx.rng.chance(0.15)) {
       ai.alive = false;
+      ai.closedYear = year;
+      s.defunctStudios.push({
+        name: ai.name, foundedYear: ai.foundedYear ?? year, closedYear: year,
+        note: "Ran out of money after a run of poorly received releases.",
+      });
       log(s, "rival", `${ai.name} closed its doors.`);
     }
   }
@@ -1408,6 +1416,7 @@ export function competitorLifecycleSystem(s: GameState, ctx: SysCtx) {
   const aliveCount = s.aiStudios.filter(a => a.alive).length;
   if (ctx.rng.chance(0.5) && aliveCount < 14) {
     const ai = makeProceduralAIStudio(ctx.rng, s.week, s.market.era);
+    ai.foundedYear = year;
     s.aiStudios.push(ai);
     log(s, "rival", `New studio founded: ${ai.name}.`);
   }
