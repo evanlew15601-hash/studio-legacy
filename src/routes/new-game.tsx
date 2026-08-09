@@ -15,11 +15,22 @@ export const Route = createFileRoute("/new-game")({
 
 const ORIGINS: StudioOrigin[] = ["solo","friends-startup","former-aaa","publisher-funded","mod-team"];
 
+// The default is the present day: four decades of fictional industry history already happened,
+// and the archives are pre-populated with it. Earlier starts let you live through that history.
+const CURRENT_ERA_YEAR = 2026;
+
+const START_PRESETS: { year: number; label: string; blurb: string }[] = [
+  { year: CURRENT_ERA_YEAR, label: "Present day", blurb: "Four decades of industry history in the archives. AI tooling, live service, digital storefronts." },
+  { year: 2010, label: "Mobile rise", blurb: "App stores are printing money and console budgets are ballooning." },
+  { year: 1996, label: "Early 3D", blurb: "Polygons, CD-ROM, and the first true blockbuster budgets." },
+  { year: 1984, label: "Home computer boom", blurb: "Bedroom coders, cassette tapes, and a market still recovering from the crash." },
+];
+
 function NewGame() {
   const navigate = useNavigate();
   const newGame = useGame((s) => s.newGame);
   const [name, setName] = useState("Northforge Studios");
-  const [year, setYear] = useState(1984);
+  const [year, setYear] = useState(CURRENT_ERA_YEAR);
   const [origin, setOrigin] = useState<StudioOrigin>("friends-startup");
 
   function start() {
@@ -45,8 +56,32 @@ function NewGame() {
             </div>
             <div>
               <Label htmlFor="start-year">Start year</Label>
-              <Input id="start-year" type="number" min={1982} max={2025} value={year}
-                onChange={(e) => setYear(parseInt(e.target.value || "1984", 10))} className="mt-1" />
+              <Input id="start-year" type="number" min={1982} max={2030} value={year}
+                onChange={(e) => setYear(parseInt(e.target.value || String(CURRENT_ERA_YEAR), 10))} className="mt-1" />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Starting later means a deeper archive: past winners, best sellers, closed studios and rivalries are all pre-written.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Starting era</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {START_PRESETS.map((preset) => (
+                <button
+                  key={preset.year}
+                  onClick={() => setYear(preset.year)}
+                  className={`text-left rounded-lg border p-3 transition-colors ${
+                    year === preset.year ? "border-primary bg-accent" : "border-border hover:bg-muted"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium text-sm">{preset.label}</span>
+                    <span className="text-xs font-mono text-muted-foreground">{preset.year}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">{preset.blurb}</p>
+                </button>
+              ))}
             </div>
           </div>
         </Card>
