@@ -4,7 +4,7 @@ import type { ReleasePlan } from "./types";
 import { RELEASE_CHANNELS, PRE_RELEASE_OPTIONS, EDITION_OPTIONS, defaultReleasePlan } from "./data";
 import { GameState, Staff, Project, ScopeTier, Genre, StaffRole, StudioOrigin, MarketingCampaignType, Platform, Engine, EngineUpgradeKind, DLCKind, DLC, PublisherContract, Discipline } from "./types";
 import { uid, makeRngCtx, clamp } from "./rng";
-import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
+import { ORIGIN_PRESETS, PUBLISHER_NAMES, AI_STUDIO_NAMES, ERA_TIMELINE, FEATURE_CATALOG, getCampaignDef, platformsAvailableInEra, ENGINE_CATALOG, PROPRIETARY_BUILD_TIERS, makeStarterEngine, licensableEnginesForEra, CONSOLE_TIMELINE, WORLD_LORE_EVENTS, HANDCRAFTED_STUDIOS, handcraftedToAIStudio, makeProceduralAIStudio, defaultPlatformHolders, getPlatformHolder } from "./data";
 import { genStaff, genProject } from "./systems";
 import { generatePreHistory } from "./history";
 
@@ -112,7 +112,7 @@ export function createNewGame(opts: NewGameOptions): GameState {
     engines: [starterEngine],
     weeklyHistory: [],
     worldEvents: [],
-    liveConsoles: [],
+    liveConsoles: CONSOLE_TIMELINE.filter(c => c.launchYear <= opts.startYear).map(c => c.id),
     charts: [],
     awards: [],
     loans: [],
@@ -120,6 +120,11 @@ export function createNewGame(opts: NewGameOptions): GameState {
     platformOffers: [],
     archive,
     defunctStudios: defunct,
+    // Seed the recent news cycle so the world already has a memory on day one.
+    worldEvents: WORLD_LORE_EVENTS
+      .filter(e => e.year <= opts.startYear && e.year >= opts.startYear - 4)
+      .sort((a, b) => b.year - a.year)
+      .map(e => ({ id: uid("we"), week: 0, year: e.year, kind: "industry" as const, era: e.era, title: e.title, body: e.body })),
     gameOver: false,
   };
 
