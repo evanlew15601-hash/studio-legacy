@@ -112,16 +112,24 @@ export function generatePreHistory(seed: string, startYear: number): {
       return game;
     };
 
-    const goty = pickGame("critical");
-    let commercial = pickGame("commercial");
-    if (commercial.title === goty.title) commercial = pickGame("commercial");
+    const canonGoty = CANONICAL_GAMES.find((c) => c.year === year && c.slot === "goty");
+    const canonCommercial = CANONICAL_GAMES.find((c) => c.year === year && c.slot === "commercial");
+    const asHistorical = (c: typeof CANONICAL_GAMES[number]): HistoricalGame => ({
+      year: c.year, title: c.title, studioName: c.studioName, handcraftedId: c.handcraftedId,
+      genre: c.genre, score: c.score, units: c.units,
+    });
+
+    const goty = canonGoty ? asHistorical(canonGoty) : pickGame("critical");
+    let commercial = canonCommercial ? asHistorical(canonCommercial) : pickGame("commercial");
+    if (!canonCommercial && commercial.title === goty.title) commercial = pickGame("commercial");
     // The year's critical darling always out-reviews the year's biggest seller.
-    if (commercial.score >= goty.score) commercial.score = Math.max(35, goty.score - rng.int(2, 12));
-    if (commercial.units <= goty.units) commercial.units = Math.round(goty.units * (1.2 + rng.next()));
+    if (!canonCommercial && commercial.score >= goty.score) commercial.score = Math.max(35, goty.score - rng.int(2, 12));
+    if (!canonCommercial && commercial.units <= goty.units) commercial.units = Math.round(goty.units * (1.2 + rng.next()));
 
     const lore = WORLD_LORE_EVENTS.filter((e) => e.year === year);
     const founded = HANDCRAFTED_STUDIOS.filter((h) => h.foundedYear === year).map((h) => h.name);
     const closed = defunct.filter((d) => d.closedYear === year).map((d) => d.name);
+    const canonNote = [canonGoty?.note, canonCommercial?.note].filter(Boolean).join(" ") || null;
 
     archive.push({
       year,
@@ -133,12 +141,13 @@ export function generatePreHistory(seed: string, startYear: number): {
       loreBodies: lore.map((l) => l.body),
       studiosFounded: founded,
       studiosClosed: closed,
-      note: null,
+      note: canonNote,
       playerNote: null,
       playerBestScore: null,
       playerUnits: 0,
       playerCash: null,
     });
+
 
     for (const g of [goty, commercial]) {
       if (!g.handcraftedId) continue;
