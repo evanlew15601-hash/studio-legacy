@@ -55,7 +55,13 @@ export function generatePreHistory(seed: string, startYear: number): {
 
   const seriesCount: Record<string, number> = {};
 
-  // A handful of studios that existed only in the past — the industry has ghosts.
+  // Canonical ghosts first — the closures the whole industry remembers, with their real stories.
+  for (const c of CANONICAL_CLOSURES) {
+    if (c.closedYear >= startYear) continue;
+    defunct.push({ name: c.name, foundedYear: c.foundedYear, closedYear: c.closedYear, note: c.note });
+  }
+
+  // Then a handful of procedural studios that existed only in the past — the industry has ghosts.
   const ghostRng = makeRngCtx(seed, 99_000);
   const ghostCount = Math.min(6, Math.max(2, Math.floor((startYear - firstYear) / 7)));
   for (let i = 0; i < ghostCount; i++) {
@@ -74,6 +80,7 @@ export function generatePreHistory(seed: string, startYear: number): {
       ]),
     });
   }
+
 
   for (let year = firstYear; year < startYear; year++) {
     const rng = makeRngCtx(seed, 50_000 + year);
