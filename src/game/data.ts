@@ -779,7 +779,171 @@ export const WORLD_LORE_EVENTS: WorldLoreEvent[] = [
   { id: "lore_27_regulation", year: 2027, era: "ai-tools", kind: "industry",
     title: "AI content disclosure laws pass",
     body: "Two major markets require storefront labels for AI-generated assets. Some studios market it as a feature; others hide it." },
+
+  // ---- second pass: filling the quiet years so no season of the archive reads empty ----
+  { id: "lore_86_licensing_war", year: 1986, era: "8bit-console", kind: "industry",
+    title: "The cartridge supply squeeze",
+    body: "Chip shortages mean the console holder allocates cartridge runs personally. Studios that miss their allocation miss Christmas entirely." },
+  { id: "lore_88_disk_mag", year: 1988, era: "8bit-console", kind: "industry",
+    title: "Disk magazines go professional",
+    body: "Monthly floppies bundle demos, cheats and gossip. A single scathing review on a disk mag can end a small studio's pre-orders." },
+  { id: "lore_90_16bit_dawn", year: 1990, era: "16bit", kind: "tech-breakthrough",
+    title: "Sixteen bits reach the living room",
+    body: "Parallax scrolling and FM audio make last year's hits look like toys. Teams double in size to fill the new cartridges.",
+    effects: { demandShift: { platformer: 1.2, action: 1.1 } } },
+  { id: "lore_92_fighting_boom", year: 1992, era: "16bit", kind: "industry",
+    title: "Arcade fighters swallow the coin-op floor",
+    body: "One-on-one fighters take over arcades and every 16-bit port sells out. Frame data becomes a topic of playground argument.",
+    effects: { demandShift: { action: 1.25, sports: 1.1 } } },
+  { id: "lore_95_pc_boxes", year: 1995, era: "16bit", kind: "industry",
+    title: "Big-box PC retail peaks",
+    body: "Cardboard boxes the size of encyclopedias line electronics stores. Shelf space is bought, not earned; marketing budgets balloon." },
+  { id: "lore_97_analog_pad", year: 1997, era: "early-3d", kind: "tech-breakthrough",
+    title: "Analog control becomes standard",
+    body: "Thumbsticks and rumble ship as default. Games designed around the d-pad suddenly feel a generation old.",
+    effects: { demandShift: { action: 1.1, racing: 1.15 } } },
+  { id: "lore_00_dotcom", year: 2000, era: "early-3d", kind: "market-crash",
+    title: "The dot-com bust hits games",
+    body: "Web-funded game portals evaporate overnight, taking a dozen studios' outsourcing contracts with them.",
+    effects: { demandShift: { puzzle: 0.85, sim: 0.9 }, reputationShift: -1 } },
+  { id: "lore_01_licensed_glut", year: 2001, era: "early-3d", kind: "industry",
+    title: "Movie tie-ins flood the calendar",
+    body: "Publishers discover that a film licence sells a mediocre game. Review averages across the industry drop four points in a year." },
+  { id: "lore_03_middleware", year: 2003, era: "early-3d", kind: "tech-breakthrough",
+    title: "Licensed engines go mainstream",
+    body: "Buying an engine stops being an admission of weakness. Tech-lead job ads start asking for integration, not invention." },
+  { id: "lore_05_hd_transition", year: 2005, era: "hd-online", kind: "tech-breakthrough",
+    title: "The costly jump to HD",
+    body: "High definition triples art budgets. Mid-size studios either scale up on borrowed money or quietly go work-for-hire.",
+    effects: { demandShift: { shooter: 1.15, narrative: 1.05 } } },
+  { id: "lore_10_motion", year: 2010, era: "mobile-rise", kind: "tech-breakthrough",
+    title: "Motion control mania",
+    body: "Camera and wand peripherals sell in the tens of millions. Every publisher ships a party title; almost all of them are bad.",
+    effects: { demandShift: { sports: 1.25, sim: 1.1 } } },
+  { id: "lore_13_indie_wave", year: 2013, era: "mobile-rise", kind: "industry",
+    title: "The indie documentary effect",
+    body: "A film about three indie developers makes a generation want to quit their jobs. Storefront submissions triple within a year.",
+    effects: { demandShift: { narrative: 1.15, puzzle: 1.1 } } },
+  { id: "lore_16_remaster", year: 2016, era: "live-service", kind: "industry",
+    title: "Remaster season",
+    body: "Publishers rediscover their back catalogues. A decade-old classic in higher resolution outsells three new IPs on the same slate." },
+  { id: "lore_18_lootbox_law", year: 2018, era: "live-service", kind: "industry",
+    title: "Regulators come for loot boxes",
+    body: "Two countries classify randomised paid rewards as gambling. Live-service roadmaps are rewritten in a fortnight.",
+    effects: { demandShift: { "live-service": 0.85 } } },
+  { id: "lore_19_subscriptions", year: 2019, era: "streaming", kind: "industry",
+    title: "Subscription catalogues arrive",
+    body: "Flat-fee libraries pay studios up front for day-one inclusion. Guaranteed money, invisible sales figures.",
+    effects: { demandShift: { narrative: 1.1, sim: 1.05 } } },
+  { id: "lore_24_ai_backlash", year: 2024, era: "ai-tools", kind: "industry",
+    title: "Players revolt against synthetic voices",
+    body: "A high-profile RPG is review-bombed for AI-generated performances. Two studios publicly pledge human-only voice work.",
+    effects: { reputationShift: -1 } },
+  { id: "lore_28_preservation", year: 2028, era: "ai-tools", kind: "industry",
+    title: "The preservation reckoning",
+    body: "A storefront shutdown deletes nine hundred games. A legal duty to keep purchased titles playable is drafted within months." },
+  { id: "lore_30_neural_npc", year: 2030, era: "ai-tools", kind: "tech-breakthrough",
+    title: "Simulated companions ship at scale",
+    body: "The first commercially successful game built around unscripted, reactive characters redefines what a sim can be.",
+    effects: { demandShift: { sim: 1.25, rpg: 1.15, narrative: 1.1 } } },
 ];
+
+// ================================================================================================
+// Canonical landmark games.
+// ------------------------------------------------------------------------------------------------
+// The archive's yearly winners are otherwise procedural. These are the ones the fictional industry
+// actually remembers: the games that get name-dropped in interviews decades later. Where a year has
+// a canonical entry it takes the Game of the Year (or best-seller) slot instead of a generated one.
+// ================================================================================================
+
+export interface CanonicalGameDef {
+  year: number;
+  slot: "goty" | "commercial";
+  title: string;
+  studioName: string;
+  handcraftedId?: string;
+  genre: Genre;
+  score: number;
+  units: number;
+  note: string;
+}
+
+export const CANONICAL_GAMES: CanonicalGameDef[] = [
+  { year: 1982, slot: "commercial", title: "Coin Runner", studioName: "Quartz Forge", handcraftedId: "hc_quartz", genre: "action", score: 74, units: 410_000,
+    note: "The arcade conversion that convinced parents a home machine was worth it." },
+  { year: 1983, slot: "goty", title: "Tape Loader Blues", studioName: "Bonefire Games", handcraftedId: "hc_bonefire", genre: "platformer", score: 79, units: 96_000,
+    note: "Written by two brothers in a spare room during the crash; the only good news of 1983." },
+  { year: 1985, slot: "goty", title: "Salt Circle", studioName: "Salt Circle Games", handcraftedId: "hc_saltcircle", genre: "puzzle", score: 86, units: 140_000,
+    note: "The studio named itself after the game. Still taught in design courses." },
+  { year: 1988, slot: "goty", title: "Lantern of the Nine Roads", studioName: "Lantern East", handcraftedId: "hc_lantern_east", genre: "rpg", score: 90, units: 1_900_000,
+    note: "Forty hours on one cartridge. The battery save alone was front-page news." },
+  { year: 1989, slot: "commercial", title: "Pocket Cascade", studioName: "Open Sky Arcade", genre: "puzzle", score: 83, units: 8_400_000,
+    note: "Bundled with the handheld; outsold every console game of the decade." },
+  { year: 1991, slot: "goty", title: "Ironwake", studioName: "Pale Anvil", handcraftedId: "hc_pale_anvil", genre: "action", score: 88, units: 1_100_000,
+    note: "Brutally hard, gorgeously animated, and finished by almost nobody." },
+  { year: 1993, slot: "goty", title: "Bristlecone: Winter Campaign", studioName: "Bristlecone Works", handcraftedId: "hc_bristlecone", genre: "strategy", score: 89, units: 780_000,
+    note: "The turn structure it invented is still copied thirty years later." },
+  { year: 1994, slot: "commercial", title: "Crimson Circuit", studioName: "Quartz Forge", handcraftedId: "hc_quartz", genre: "action", score: 76, units: 3_200_000,
+    note: "The fighting game that got the industry its age-ratings hearing." },
+  { year: 1997, slot: "goty", title: "Hollow Atlas", studioName: "Hollow Atlas", handcraftedId: "hc_hollow_atlas", genre: "narrative", score: 94, units: 2_400_000,
+    note: "A studio's debut, its name, and the decade's most quoted ending." },
+  { year: 1999, slot: "commercial", title: "Mossback Arena", studioName: "Mossback Studio", handcraftedId: "hc_mossback", genre: "shooter", score: 84, units: 5_600_000,
+    note: "Shipped its own level editor. Half the next generation of designers learned on it." },
+  { year: 2001, slot: "goty", title: "The Gilded Province", studioName: "Lantern East", handcraftedId: "hc_lantern_east", genre: "rpg", score: 92, units: 4_100_000,
+    note: "Six years in development, two cancelled restarts, one masterpiece." },
+  { year: 2004, slot: "commercial", title: "Driftwood Township", studioName: "Driftwood Logic", handcraftedId: "hc_driftwood", genre: "sim", score: 81, units: 6_900_000,
+    note: "A small-town management sim that quietly became a household word." },
+  { year: 2007, slot: "goty", title: "Ash Cathedral", studioName: "Neon Pulpit", handcraftedId: "hc_neonpulpit", genre: "horror", score: 93, units: 1_800_000,
+    note: "Neon Pulpit's first release. Critics argued about the final act for a decade." },
+  { year: 2009, slot: "commercial", title: "Tin Kettle: Frontline", studioName: "Tin Kettle Interactive", handcraftedId: "hc_tinkettle", genre: "shooter", score: 85, units: 14_500_000,
+    note: "The holiday shooter that turned an annual release into an institution." },
+  { year: 2012, slot: "commercial", title: "Sky Orchard", studioName: "Open Sky Arcade", handcraftedId: "hc_opensky", genre: "puzzle", score: 71, units: 42_000_000,
+    note: "Free, endless, and everywhere. Its revenue funded three console studios' rescues." },
+  { year: 2014, slot: "goty", title: "The Wax Cylinder", studioName: "Wax Cylinder Studio", handcraftedId: "hc_waxcylinder", genre: "narrative", score: 91, units: 620_000,
+    note: "Two designers and a composer. Swept every award show that year." },
+  { year: 2017, slot: "commercial", title: "Riverbend: Open Season", studioName: "Riverbend Interactive", handcraftedId: "hc_riverbend", genre: "live-service", score: 79, units: 31_000_000,
+    note: "Still running. Still profitable. Still, somehow, the same game." },
+  { year: 2019, slot: "goty", title: "Northstar Vigil", studioName: "Meridian Northstar", handcraftedId: "hc_meridian_ns", genre: "rpg", score: 92, units: 3_300_000,
+    note: "The ex-AAA team's proof that one specific thing, done well, beats a roadmap." },
+  { year: 2022, slot: "goty", title: "Second Hollow", studioName: "Hollow Atlas", handcraftedId: "hc_hollow_atlas", genre: "narrative", score: 95, units: 4_700_000,
+    note: "A sequel twenty-five years later that most people thought would never come." },
+  { year: 2025, slot: "goty", title: "Prompt & Co: Small Hours", studioName: "Prompt & Co.", handcraftedId: "hc_prompt_and_co", genre: "sim", score: 87, units: 1_400_000,
+    note: "Six people, generative tooling, and the first AI-pipeline game nobody could dismiss." },
+];
+
+// ================================================================================================
+// Canonical studio closures — the industry's remembered ghosts, with the story of how they died.
+// ================================================================================================
+
+export interface CanonicalClosureDef {
+  name: string;
+  foundedYear: number;
+  closedYear: number;
+  note: string;
+}
+
+export const CANONICAL_CLOSURES: CanonicalClosureDef[] = [
+  { name: "Cathode Amusements", foundedYear: 1979, closedYear: 1984,
+    note: "Pressed two million cartridges for a licensed tie-in in 1983. Most were still in a warehouse when the bank called." },
+  { name: "Vector Coin-Op", foundedYear: 1980, closedYear: 1987,
+    note: "Refused to leave the arcade floor. The arcade floor left them." },
+  { name: "Sprite Kitchen", foundedYear: 1986, closedYear: 1993,
+    note: "Missed a cartridge allocation two Christmases running and never recovered the shelf space." },
+  { name: "Halcyon Bit Foundry", foundedYear: 1989, closedYear: 1997,
+    note: "Bet the studio on a full-motion-video epic. Shipped it three years after FMV stopped being impressive." },
+  { name: "Redglass Interactive", foundedYear: 1994, closedYear: 2002,
+    note: "Six movie tie-ins in four years. The seventh licence was cancelled with the film." },
+  { name: "Kestrel Online", foundedYear: 1999, closedYear: 2006,
+    note: "Built an MMO for two million subscribers and found forty thousand." },
+  { name: "Pennyworth Mobile", foundedYear: 2008, closedYear: 2015,
+    note: "Ninety clones of other people's hits. Storefront ranking changes ended all ninety in one update." },
+  { name: "Aperture Fields", foundedYear: 2013, closedYear: 2021,
+    note: "Three VR launches, three headset generations, never the same install base twice." },
+  { name: "Longwater Games", foundedYear: 2016, closedYear: 2024,
+    note: "Profitable, beloved, and closed anyway when the parent publisher restructured." },
+];
+
+
 
 // ================================================================================================
 // Handcrafted studios — canonical rivals with founding years, archetypes, and quality ceilings.
