@@ -13,8 +13,10 @@ import type { ArchiveYear, HistoricalGame, TechEra, Genre } from "./types";
 import {
   HANDCRAFTED_STUDIOS, WORLD_LORE_EVENTS, ERA_TIMELINE, GAME_TITLE_LEFT, GAME_TITLE_RIGHT,
   ARCHETYPE_QUALITY_CEILING, ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_PREFERRED_GENRES,
+  CANONICAL_GAMES, CANONICAL_CLOSURES,
   generateEraStudioName,
 } from "./data";
+
 
 export function eraForYear(year: number): TechEra {
   let era = ERA_TIMELINE[0].era;
