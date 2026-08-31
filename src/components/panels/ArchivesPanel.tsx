@@ -68,6 +68,8 @@ export function ArchivesPanel() {
                 <Slot label="Best seller" game={y.commercial} />
               </div>
 
+              {y.note && <p className="text-xs italic text-muted-foreground">{y.note}</p>}
+
               {y.headlines.length > 0 && (
                 <ul className="text-xs text-muted-foreground space-y-1">
                   {y.headlines.map((h, i) => (

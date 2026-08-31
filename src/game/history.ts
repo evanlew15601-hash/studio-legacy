@@ -13,8 +13,10 @@ import type { ArchiveYear, HistoricalGame, TechEra, Genre } from "./types";
 import {
   HANDCRAFTED_STUDIOS, WORLD_LORE_EVENTS, ERA_TIMELINE, GAME_TITLE_LEFT, GAME_TITLE_RIGHT,
   ARCHETYPE_QUALITY_CEILING, ARCHETYPE_QUALITY_FLOOR, ARCHETYPE_PREFERRED_GENRES,
+  CANONICAL_GAMES, CANONICAL_CLOSURES,
   generateEraStudioName,
 } from "./data";
+
 
 export function eraForYear(year: number): TechEra {
   let era = ERA_TIMELINE[0].era;
@@ -53,7 +55,13 @@ export function generatePreHistory(seed: string, startYear: number): {
 
   const seriesCount: Record<string, number> = {};
 
-  // A handful of studios that existed only in the past — the industry has ghosts.
+  // Canonical ghosts first — the closures the whole industry remembers, with their real stories.
+  for (const c of CANONICAL_CLOSURES) {
+    if (c.closedYear >= startYear) continue;
+    defunct.push({ name: c.name, foundedYear: c.foundedYear, closedYear: c.closedYear, note: c.note });
+  }
+
+  // Then a handful of procedural studios that existed only in the past — the industry has ghosts.
   const ghostRng = makeRngCtx(seed, 99_000);
   const ghostCount = Math.min(6, Math.max(2, Math.floor((startYear - firstYear) / 7)));
   for (let i = 0; i < ghostCount; i++) {
@@ -72,6 +80,7 @@ export function generatePreHistory(seed: string, startYear: number): {
       ]),
     });
   }
+
 
   for (let year = firstYear; year < startYear; year++) {
     const rng = makeRngCtx(seed, 50_000 + year);
@@ -103,16 +112,24 @@ export function generatePreHistory(seed: string, startYear: number): {
       return game;
     };
 
-    const goty = pickGame("critical");
-    let commercial = pickGame("commercial");
-    if (commercial.title === goty.title) commercial = pickGame("commercial");
+    const canonGoty = CANONICAL_GAMES.find((c) => c.year === year && c.slot === "goty");
+    const canonCommercial = CANONICAL_GAMES.find((c) => c.year === year && c.slot === "commercial");
+    const asHistorical = (c: typeof CANONICAL_GAMES[number]): HistoricalGame => ({
+      year: c.year, title: c.title, studioName: c.studioName, handcraftedId: c.handcraftedId,
+      genre: c.genre, score: c.score, units: c.units,
+    });
+
+    const goty = canonGoty ? asHistorical(canonGoty) : pickGame("critical");
+    let commercial = canonCommercial ? asHistorical(canonCommercial) : pickGame("commercial");
+    if (!canonCommercial && commercial.title === goty.title) commercial = pickGame("commercial");
     // The year's critical darling always out-reviews the year's biggest seller.
-    if (commercial.score >= goty.score) commercial.score = Math.max(35, goty.score - rng.int(2, 12));
-    if (commercial.units <= goty.units) commercial.units = Math.round(goty.units * (1.2 + rng.next()));
+    if (!canonCommercial && commercial.score >= goty.score) commercial.score = Math.max(35, goty.score - rng.int(2, 12));
+    if (!canonCommercial && commercial.units <= goty.units) commercial.units = Math.round(goty.units * (1.2 + rng.next()));
 
     const lore = WORLD_LORE_EVENTS.filter((e) => e.year === year);
     const founded = HANDCRAFTED_STUDIOS.filter((h) => h.foundedYear === year).map((h) => h.name);
     const closed = defunct.filter((d) => d.closedYear === year).map((d) => d.name);
+    const canonNote = [canonGoty?.note, canonCommercial?.note].filter(Boolean).join(" ") || null;
 
     archive.push({
       year,
@@ -124,12 +141,13 @@ export function generatePreHistory(seed: string, startYear: number): {
       loreBodies: lore.map((l) => l.body),
       studiosFounded: founded,
       studiosClosed: closed,
-      note: null,
+      note: canonNote,
       playerNote: null,
       playerBestScore: null,
       playerUnits: 0,
       playerCash: null,
     });
+
 
     for (const g of [goty, commercial]) {
       if (!g.handcraftedId) continue;
